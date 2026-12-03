@@ -1,6 +1,6 @@
 # Canlıya Alma — Ödeme/Abonelik Kaldırma + Şube İzolasyonu Sürümü
 
-Bu sürüm veritabanında **geri alınamaz** değişiklik yapar (ödeme, abonelik, tarife, fatura, araç yıkama, vardiya, mobil kullanıcı, SMS şablonu tabloları silinir). Adımları sırayla uygulayın.
+Bu sürüm veritabanında **geri alınamaz** değişiklik yapar (ödeme, abonelik, tarife, e-fatura, araç yıkama, vardiya, mobil kullanıcı, SMS şablonu, operatör uyarısı ve sistem ayarı tabloları silinir). Adımları **bu sırayla** uygulayın: önce desktop, sonra backend.
 
 Canlı kurulum: IIS sitesi `C:\inetpub\wwwroot\otopark.erzurum.bel.tr`, backend pm2 `parknet-backend` (port 3000).
 
@@ -24,13 +24,19 @@ SELECT count(*) FROM free_plates WHERE "branchId" IS NULL AND "isActive";
 
 `_prisma_migrations` boşsa veya son kayıt `20260811090000_add_user_username` değilse **durun**: eksik migration'ları `npx prisma migrate resolve --applied <ad>` ile işaretlemek gerekir.
 
-## 1. Yedek
+## 1. Önce desktop (backend'den ÖNCE)
+
+`desktop\Yeni-Surum.cmd` ile yeni sürüm üretip `_upload` içeriğini sunucudaki `/updates/` klasörüne kopyalayın. Şube bilgisayarları açılışta otomatik güncellenir. Yeni desktop mevcut (eski) backend ile de çalışır.
+
+**Tüm şube bilgisayarları yeni sürüme geçmeden backend'i güncellemeyin:** yeni backend'de eski desktop'ların kullandığı abone/tarife sync uçları yoktur; eski sürüm bu durumda izinli plaka listesini yenileyemez.
+
+## 2. Yedek
 
 ```powershell
 & "C:\Program Files\PostgreSQL\18\bin\pg_dump.exe" -Fc -f D:\yedek\parknet-oncesi.dump "<DATABASE_URL>"
 ```
 
-## 2. Backend
+## 3. Backend
 
 ```powershell
 pm2 stop parknet-backend
@@ -43,11 +49,11 @@ npx prisma migrate deploy        # 20261203120000_remove_payment_add_user_branch
 pm2 start parknet-backend
 ```
 
-Migration şunları yapar: mevcut `users.branchId` atamalarını `user_branches`'a taşır, VEZNE/YIKAMA/MUHASEBE hesaplarını pasif OPERATOR yapar, `PAYMENT_PENDING` araçları `PARKED` yapar, ödeme kategorili sistem loglarını siler, ardından ödeme tablolarını/kolonlarını kaldırır. Geçici bir test veritabanında örnek veriyle denenmiştir.
+Migration şunları yapar: mevcut `users.branchId` atamalarını `user_branches`'a taşır, VEZNE/YIKAMA/MUHASEBE hesaplarını pasif OPERATOR yapar, `PAYMENT_PENDING` araçları `PARKED` yapar, ödeme kategorili sistem loglarını siler, ardından ödeme/tarife/e-fatura tablolarını ve kolonlarını kaldırır. Geçici bir test veritabanında örnek veriyle denenmiştir.
 
-`.env` içinde artık kullanılmayan `PAYTR_*`, `HALKBANK_*`, `IZIBIZ_*`, `ENABLE_ALERT_STREAM` değişkenleri silinebilir.
+`.env` içinde artık kullanılmayan ödeme sağlayıcı / e-fatura değişkenleri ve `ENABLE_ALERT_STREAM` silinebilir (`.env.example` ile karşılaştırın).
 
-## 3. Frontend
+## 4. Frontend
 
 ```powershell
 cd <repo>\frontend
@@ -57,12 +63,6 @@ npm run build
 ```
 
 IIS kökünde ve `backend\public` altında kalan eski sayfalar silinmeli: `mesafeli-satis-sozlesmesi.html`, `iptal-ve-iade.html`, `odeme-bilgilendirme.html`, eski `assets\*` dosyaları.
-
-## 4. Desktop
-
-`desktop\Yeni-Surum.cmd` ile yeni sürüm üretip `_upload` içeriğini sunucudaki `/updates/` klasörüne kopyalayın. Şube bilgisayarları açılışta otomatik güncellenir.
-
-Backend, eski desktop sürümleri güncellenene kadar `/api/sync` altında abone/tarife uçlarına boş yanıt verir ve `branch-config` ile "ödeme kapalı" bildirir; böylece eski sürümler de ücret almadan yalnız bariyer açar. Tüm şubeler yeni sürüme geçince `backend/src/routes/sync.routes.js` sonundaki "ESKİ DESKTOP SÜRÜMLERİ İÇİN GEÇİŞ UYUMLULUĞU" bloğu silinebilir.
 
 ## 5. Sonrası
 

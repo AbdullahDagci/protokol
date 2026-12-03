@@ -1,5 +1,5 @@
 -- =====================================================================
--- Ödeme / abonelik / tarife / fatura / araç yıkama / mobil / vardiya kaldırma
+-- Ödeme / abonelik / tarife / e-fatura / ödeme cihazı / araç yıkama / mobil / vardiya kaldırma
 -- + kullanıcı ↔ şube çoklu atama (user_branches) — şube veri izolasyonu
 --
 -- DİKKAT: Geri alınamaz. Uygulamadan ÖNCE veritabanı yedeği alın:
@@ -45,11 +45,10 @@ UPDATE "vehicle_logs" SET "status" = 'PARKED' WHERE "status"::text = 'PAYMENT_PE
 -- 3b) Ödeme / KentKart / abonelik / fatura kategorili sistem logları (kayıt da kalmasın)
 DELETE FROM "system_logs" WHERE "category" IN ('PAYMENT', 'KENTKART', 'SUBSCRIBER', 'INVOICE', 'CAR_WASH', 'SHIFT');
 
--- 3c) Operatör uyarılarından ödeme kaynaklı olanlar
-DELETE FROM "operator_alerts" WHERE "type" IN ('PAYMENT_FAILED', 'BLACKLIST_EXIT');
-
--- 3d) e-Fatura entegrasyon ayarı
-DELETE FROM "system_settings" WHERE "key" ILIKE '%izibiz%' OR "key" ILIKE '%invoice%';
+-- 3c) Ödeme / e-fatura dönemine ait, artık kullanılmayan tablolar:
+--     operator_alerts (ödeme hatası / kontrol merkezi uyarıları), system_settings (yalnız e-fatura aç/kapa)
+DROP TABLE IF EXISTS "operator_alerts" CASCADE;
+DROP TABLE IF EXISTS "system_settings" CASCADE;
 
 -- 4) Şema değişiklikleri (prisma migrate diff çıktısı)
 -- AlterEnum

@@ -15,10 +15,7 @@ export default defineConfig({
         target: 'http://localhost:3000',
         ws: true,
       },
-      '/mesafeli-satis-sozlesmesi.html': { target: 'http://localhost:3000' },
-      '/iptal-ve-iade.html': { target: 'http://localhost:3000' },
       '/gizlilik-ve-guvenlik-politikasi.html': { target: 'http://localhost:3000' },
-      '/odeme-bilgilendirme.html': { target: 'http://localhost:3000' },
     },
   },
 });

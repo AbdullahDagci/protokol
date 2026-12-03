@@ -36,12 +36,6 @@ router.get('/detailed', authenticate, authorize('ADMIN'), async (req, res, next)
       }));
     } catch (e) { checks.cameras = { status: 'error', message: e.message }; }
 
-    // Validators
-    try {
-      const gates = await prisma.gate.findMany({ where: { isActive: true, serialBridgeUrl: { not: null } }, select: { name: true, serialBridgeUrl: true } });
-      checks.validators = gates.map(g => ({ name: g.name, url: g.serialBridgeUrl }));
-    } catch (e) { checks.validators = { status: 'error' }; }
-
     // System
     checks.system = {
       uptime: process.uptime(),

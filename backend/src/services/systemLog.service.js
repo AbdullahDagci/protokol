@@ -3,10 +3,10 @@ const { prisma } = require('../config/database');
 class SystemLogService {
   /**
    * Veritabanına log yaz
-   * @param {string} category - PAYMENT, KENTKART, VEHICLE, SUBSCRIBER, SYSTEM
+   * @param {string} category - VEHICLE, BLACKLIST, SYSTEM
    * @param {string} level - INFO, WARN, ERROR
    * @param {string} message - Log mesajı
-   * @param {object} [details] - Ek veri (tutar, plaka, kart no vb.)
+   * @param {object} [details] - Ek veri (plaka, şube vb.)
    * @param {object} [opts] - { userId, branchId }
    */
   static async log(category, level, message, details = null, opts = {}) {

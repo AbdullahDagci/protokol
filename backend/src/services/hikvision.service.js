@@ -513,8 +513,8 @@ class HikvisionISAPI {
   // ========== WHITELIST/BLACKLIST YÖNETİMİ ==========
 
   /**
-   * Abone plakasını kamera whitelist'ine ekle
-   * Böylece kamera abone araçlarını otomatik tanır
+   * İzinli plakayı kamera whitelist'ine ekle
+   * Böylece kamera izinli araçları otomatik tanır
    */
   async addToWhitelist(plateNumber, name = '') {
     const xml = `<?xml version="1.0" encoding="utf-8"?>

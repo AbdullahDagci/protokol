@@ -294,32 +294,6 @@ model Company {
   @@map("companies")
 }
 
-// ========== OPERATÖR UYARILARI (Kontrol Merkezi) ==========
-
-model OperatorAlert {
-  id          String    @id @default(uuid())
-  branchId    String
-  type        String // BARRIER_ERROR, PAYMENT_FAILED, PLATE_UNREADABLE
-  severity    String    @default("WARNING") // CRITICAL, WARNING, INFO
-  title       String
-  details     Json?
-  plateNumber String?
-  cameraId    String?
-  gateId      String?
-  status      String    @default("OPEN") // OPEN, CLAIMED, RESOLVED
-  claimedBy   String?
-  claimedAt   DateTime?
-  resolvedBy  String?
-  resolvedAt  DateTime?
-  resolution  String?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-
-  @@index([status, createdAt])
-  @@index([branchId])
-  @@map("operator_alerts")
-}
-
 // ========== SİSTEM LOGLARI ==========
 
 model SystemLog {
@@ -342,16 +316,4 @@ model SystemLog {
   @@index([action])
   @@index([entityType, entityId])
   @@map("system_logs")
-}
-
-// ========== SİSTEM AYARLARI (genel key-value) ==========
-// Arayüzden yönetilen global anahtarlar. Örn: izibizEnabled = "true"/"false"
-// (e-Arşiv/e-Fatura entegrasyonunu çalışma anında aç/kapa).
-model SystemSetting {
-  key       String   @id
-  value     String
-  updatedAt DateTime @updatedAt
-  updatedBy String?
-
-  @@map("system_settings")
 }

@@ -1,5 +1,5 @@
 // ============================================================
-// dashboard.routes.js — özet istatistikler (şube izolasyonlu, ücret/gelir yok)
+// dashboard.routes.js — özet geçiş istatistikleri (şube izolasyonlu)
 // ============================================================
 const router = require('express').Router();
 const { prisma } = require('../config/database');

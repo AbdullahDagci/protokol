@@ -1,6 +1,6 @@
 // ============================================================
 // vehicle.routes.js — araç giriş/çıkış kayıtları (şube izolasyonlu)
-// Sistem yalnız izinli (free-plates) plakaların geçişini yönetir; ücret/ödeme yoktur.
+// Sistem yalnız izinli (free-plates) plakaların geçişini yönetir.
 // ============================================================
 const router = require('express').Router();
 const { prisma } = require('../config/database');

@@ -3,7 +3,6 @@
  *
  * x-api-key (SYNC_API_KEY) ile korunur. Desktop yalnız kendi şubesinin verisini çeker:
  * izinli plakalar, kameralar, kara liste, kullanıcılar (offline login) ve giriş/çıkış kayıtlarını gönderir.
- * Ödeme / abonelik / tarife verisi yoktur.
  */
 
 const router = require('express').Router();
@@ -235,7 +234,7 @@ router.get('/vehicles-inside/:branchId', async (req, res, next) => {
 // ========== İŞLEM SENKRONİZASYONU (Desktop → Backend) ==========
 // Body: { branchId, transactions: [{ type: 'entry'|'exit', plateNumber, originalPlateNumber?, entryTime, exitTime?,
 //         duration?, entryImageBase64?, exitImageBase64? }] }
-// Eski desktop sürümlerinin gönderdiği ücret/ödeme alanları yok sayılır.
+// Yukarıdaki alanlar dışındaki alanlar yok sayılır.
 router.post('/transactions', async (req, res, next) => {
   try {
     const { branchId, transactions } = req.body;
@@ -373,17 +372,5 @@ router.post('/backfill-images', async (req, res, next) => {
     res.json({ success: true, updated, skipped, total: images.length });
   } catch (err) { next(err); }
 });
-
-// ========== ESKİ DESKTOP SÜRÜMLERİ İÇİN GEÇİŞ UYUMLULUĞU ==========
-// Ödemesiz desktop sürümü tüm şube bilgisayarlarına dağıtılana kadar eski sürümlerin senkron döngüsü
-// (ilk adımı başarısız olunca izinli plaka çekimini de atlıyordu) kırılmasın diye boş yanıt verir.
-// Eski sürüm branch-config'ten paymentEnabled=false alır → çıkışta yalnız bariyer açar, ücret almaz.
-// Tüm şubeler yeni sürüme geçince bu blok silinebilir.
-router.get('/subscribers/:branchId', (req, res) => res.json([]));
-router.get('/subscription-tariffs/:branchId', (req, res) => res.json([]));
-router.get('/tariff/:branchId', (req, res) => res.json({ brackets: [] }));
-router.post('/subscribers', (req, res) => res.json({ success: true, results: [] }));
-router.post('/subscriber-events', (req, res) => res.json({ success: true, results: [], processed: 0, total: 0 }));
-router.get('/branch-config/:branchId', (req, res) => res.json({ paymentEnabled: false, invoiceEnabled: false, vatRate: 0 }));
 
 module.exports = router;
