@@ -17,13 +17,13 @@
                 <TextBlock Text="Otopark Yönetim Sistemi" FontSize="11" HorizontalAlignment="Center" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,30"/>
 
                 <!-- Email/Password adımı -->
-                <StackPanel Visibility="{Binding IsOtpStep, Converter={StaticResource InverseBool}, ConverterParameter=Vis}">
+                <StackPanel Visibility="{Binding IsCredentialStep, Converter={StaticResource BoolToVis}}">
 
-                    <!-- ŞUBE — config'ten sabit, değiştirilemez -->
+                    <!-- ŞUBE — bu PC'nin şubeleri (config). Seçim giriş sonrası, yalnız yetkili şubeler arasından. -->
                     <TextBlock Text="ŞUBE" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,6"/>
                     <Border Background="{DynamicResource BgPrimary}" BorderBrush="{DynamicResource Border}" BorderThickness="1"
                             Padding="10,8" Margin="0,0,0,16">
-                        <TextBlock Text="{Binding SelectedBranch.Name, FallbackValue='Şube tanımlı değil'}"
+                        <TextBlock Text="{Binding PcBranchesLabel, Mode=OneWay}"
                                    FontSize="14" FontWeight="Bold" Foreground="{DynamicResource AccentCyan}"/>
                     </Border>
 
@@ -74,6 +74,19 @@
                                 Background="Transparent" BorderThickness="0"
                                 Foreground="{DynamicResource AccentCyan}" Padding="0" Cursor="Hand"/>
                     </DockPanel>
+                </StackPanel>
+
+                <!-- Şube seçimi adımı (birden fazla yetkili şube) -->
+                <StackPanel Visibility="{Binding IsBranchStep, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="Yetkili olduğunuz şubeyi seçin:" TextWrapping="Wrap" FontSize="13" Margin="0,0,0,12" Foreground="{DynamicResource TextSecondary}"/>
+                    <TextBlock Text="ŞUBE" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,6"/>
+                    <ComboBox ItemsSource="{Binding AllowedBranches}" SelectedItem="{Binding SelectedBranch}"
+                              DisplayMemberPath="Name" FontSize="14" Padding="10,8" Margin="0,0,0,20"/>
+                    <Button Content="DEVAM" Click="ConfirmBranch_Click"
+                            Style="{StaticResource PrimaryButton}" Padding="14,12" FontSize="14"/>
+                    <Button Content="← Geri" Click="Back_Click" HorizontalAlignment="Left" Margin="0,12,0,0"
+                            Background="Transparent" BorderThickness="0"
+                            Foreground="{DynamicResource TextSecondary}" Padding="0" Cursor="Hand"/>
                 </StackPanel>
 
                 <!-- Hata -->

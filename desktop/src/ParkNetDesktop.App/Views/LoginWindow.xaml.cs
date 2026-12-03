@@ -54,6 +54,11 @@ public partial class LoginWindow : Window
         await _vm.ResendOtpCommand.ExecuteAsync(null);
     }
 
+    private async void ConfirmBranch_Click(object sender, RoutedEventArgs e)
+    {
+        await _vm.ConfirmBranchCommand.ExecuteAsync(null);
+    }
+
     private void Back_Click(object sender, RoutedEventArgs e)
     {
         _vm.CancelCommand.Execute(null);

@@ -19,45 +19,29 @@
             </DockPanel>
         </Border>
 
-        <UniformGrid Grid.Row="1" Columns="3" Rows="2">
-            <Border Background="{DynamicResource BgCard}" CornerRadius="8" BorderBrush="{DynamicResource Border}" BorderThickness="1" Padding="20" Margin="0,0,8,8">
-                <StackPanel>
-                    <TextBlock Text="GİRİŞ" FontSize="11" Foreground="{DynamicResource TextMuted}" FontWeight="Bold"/>
-                    <TextBlock x:Name="EntriesText" Text="—" FontSize="36" FontWeight="Bold" Foreground="{DynamicResource AccentGreen}" Margin="0,8,0,0" FontFamily="Consolas"/>
-                </StackPanel>
-            </Border>
-            <Border Background="{DynamicResource BgCard}" CornerRadius="8" BorderBrush="{DynamicResource Border}" BorderThickness="1" Padding="20" Margin="4,0,4,8">
-                <StackPanel>
-                    <TextBlock Text="ÇIKIŞ" FontSize="11" Foreground="{DynamicResource TextMuted}" FontWeight="Bold"/>
-                    <TextBlock x:Name="ExitsText" Text="—" FontSize="36" FontWeight="Bold" Foreground="{DynamicResource AccentRed}" Margin="0,8,0,0" FontFamily="Consolas"/>
-                </StackPanel>
-            </Border>
-            <Border Background="{DynamicResource BgCard}" CornerRadius="8" BorderBrush="{DynamicResource Border}" BorderThickness="1" Padding="20" Margin="8,0,0,8">
-                <StackPanel>
-                    <TextBlock Text="HASILAT" FontSize="11" Foreground="{DynamicResource TextMuted}" FontWeight="Bold"/>
-                    <TextBlock x:Name="RevenueText" Text="—" FontSize="36" FontWeight="Bold" Foreground="{DynamicResource AccentYellow}" Margin="0,8,0,0" FontFamily="Consolas"/>
-                </StackPanel>
-            </Border>
-
-            <Border Background="{DynamicResource BgCard}" CornerRadius="8" BorderBrush="{DynamicResource Border}" BorderThickness="1" Padding="20" Margin="0,0,8,0">
-                <StackPanel>
-                    <TextBlock Text="DOLULUK" FontSize="11" Foreground="{DynamicResource TextMuted}" FontWeight="Bold"/>
-                    <TextBlock x:Name="OccupiedText" Text="—" FontSize="36" FontWeight="Bold" Foreground="{DynamicResource AccentCyan}" Margin="0,8,0,0" FontFamily="Consolas"/>
-                </StackPanel>
-            </Border>
-            <Border Background="{DynamicResource BgCard}" CornerRadius="8" BorderBrush="{DynamicResource Border}" BorderThickness="1" Padding="20" Margin="4,0,4,0">
-                <StackPanel>
-                    <TextBlock Text="ÜCRETSİZ ÇIKIŞ" FontSize="11" Foreground="{DynamicResource TextMuted}" FontWeight="Bold"/>
-                    <TextBlock x:Name="FreeExitsText" Text="—" FontSize="36" FontWeight="Bold" Foreground="{DynamicResource AccentGreen}" Margin="0,8,0,0" FontFamily="Consolas"/>
-                </StackPanel>
-            </Border>
-            <Border Background="{DynamicResource BgCard}" CornerRadius="8" BorderBrush="{DynamicResource Border}" BorderThickness="1" Padding="20" Margin="8,0,0,0">
-                <StackPanel>
-                    <TextBlock Text="ABONE ÇIKIŞ" FontSize="11" Foreground="{DynamicResource TextMuted}" FontWeight="Bold"/>
-                    <TextBlock x:Name="SubExitsText" Text="—" FontSize="36" FontWeight="Bold" Foreground="{DynamicResource AccentPurple}" Margin="0,8,0,0" FontFamily="Consolas"/>
-                </StackPanel>
-            </Border>
-        </UniformGrid>
+        <DockPanel Grid.Row="1">
+            <TextBlock x:Name="SourceText" DockPanel.Dock="Bottom" Text="" FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="2,10,0,0"/>
+            <UniformGrid Columns="3" Rows="1" VerticalAlignment="Top">
+                <Border Background="{DynamicResource BgCard}" CornerRadius="8" BorderBrush="{DynamicResource Border}" BorderThickness="1" Padding="20" Margin="0,0,8,0">
+                    <StackPanel>
+                        <TextBlock Text="GİRİŞ (BUGÜN)" FontSize="11" Foreground="{DynamicResource TextMuted}" FontWeight="Bold"/>
+                        <TextBlock x:Name="EntriesText" Text="—" FontSize="36" FontWeight="Bold" Foreground="{DynamicResource AccentGreen}" Margin="0,8,0,0" FontFamily="Consolas"/>
+                    </StackPanel>
+                </Border>
+                <Border Background="{DynamicResource BgCard}" CornerRadius="8" BorderBrush="{DynamicResource Border}" BorderThickness="1" Padding="20" Margin="4,0,4,0">
+                    <StackPanel>
+                        <TextBlock Text="ÇIKIŞ (BUGÜN)" FontSize="11" Foreground="{DynamicResource TextMuted}" FontWeight="Bold"/>
+                        <TextBlock x:Name="ExitsText" Text="—" FontSize="36" FontWeight="Bold" Foreground="{DynamicResource AccentRed}" Margin="0,8,0,0" FontFamily="Consolas"/>
+                    </StackPanel>
+                </Border>
+                <Border Background="{DynamicResource BgCard}" CornerRadius="8" BorderBrush="{DynamicResource Border}" BorderThickness="1" Padding="20" Margin="8,0,0,0">
+                    <StackPanel>
+                        <TextBlock Text="İÇERİDE" FontSize="11" Foreground="{DynamicResource TextMuted}" FontWeight="Bold"/>
+                        <TextBlock x:Name="OccupiedText" Text="—" FontSize="36" FontWeight="Bold" Foreground="{DynamicResource AccentCyan}" Margin="0,8,0,0" FontFamily="Consolas"/>
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+        </DockPanel>
         <ctrl:LoadingOverlay x:Name="Loader" Grid.RowSpan="99" Grid.ColumnSpan="99"/>
     </Grid>
 </UserControl>

@@ -64,7 +64,7 @@ public partial class SettingsWindow : Window
         BranchSubtitle.Text = $"{_branchCtxRef.CurrentBranchName ?? "—"} · {_settings.GetString("Gate:Name") ?? "Tek Kapı"}";
 
         // Admin yetkisi: Şubeler tab'ı sadece ADMIN'e görünür
-        if (_auth.CurrentUser?.Role == "ADMIN")
+        if (IsAdmin)
             BranchesTab.Visibility = Visibility.Visible;
 
         LoadAll();
@@ -104,9 +104,19 @@ public partial class SettingsWindow : Window
 
     // ====== ŞUBELER (ADMIN) ======
 
+    /// <summary>Şube yönetimi yalnız ADMIN'e açıktır (sekme gizli olsa bile her işlemde tekrar kontrol edilir).</summary>
+    private bool IsAdmin => _auth.CurrentUser?.IsAdmin == true;
+
+    private bool EnsureAdmin()
+    {
+        if (IsAdmin) return true;
+        MessageBox.Show("Şube yönetimi yalnızca Admin kullanıcılarına açıktır.", "Yetki yok", MessageBoxButton.OK, MessageBoxImage.Warning);
+        return false;
+    }
+
     private void LoadBranches()
     {
-        _branchList = _branchCtxRef.AvailableBranches.ToList();
+        _branchList = IsAdmin ? _branchCtxRef.AllBranches.ToList() : new List<BranchOption>();
         RenderBranches();
     }
 
@@ -124,6 +134,7 @@ public partial class SettingsWindow : Window
 
     private void AddBranch_Click(object sender, RoutedEventArgs e)
     {
+        if (!EnsureAdmin()) return;
         var dlg = new BranchEditDialog(null) { Owner = this };
         if (dlg.ShowDialog() == true && dlg.Saved is not null)
         {
@@ -135,6 +146,7 @@ public partial class SettingsWindow : Window
 
     private void EditBranch_Click(object sender, RoutedEventArgs e)
     {
+        if (!EnsureAdmin()) return;
         if (sender is not Button btn || btn.Tag is not BranchRow row) return;
         var dlg = new BranchEditDialog(row.Option) { Owner = this };
         if (dlg.ShowDialog() == true && dlg.Saved is not null)
@@ -147,6 +159,7 @@ public partial class SettingsWindow : Window
 
     private async void DeleteBranch_Click(object sender, RoutedEventArgs e)
     {
+        if (!EnsureAdmin()) return;
         if (sender is not Button btn || btn.Tag is not BranchRow row) return;
         if (row.IsActive)
         {
@@ -199,8 +212,7 @@ public partial class SettingsWindow : Window
         StatLastPull.Text = _sync.LastMasterPull?.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss") ?? "Hiç yapılmadı";
         StatLastPush.Text = _sync.LastTransactionPush?.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss") ?? "Hiç yapılmadı";
         var unsynced = await _db.GetUnsyncedVehicleLogsAsync();
-        var unsyncedPay = await _db.GetUnsyncedPaymentsAsync();
-        StatPending.Text = $"{unsynced.Count} araç kaydı · {unsyncedPay.Count} ödeme";
+        StatPending.Text = $"{unsynced.Count} araç kaydı";
     }
 
     // ====== GENEL ======

@@ -43,6 +43,6 @@ App tarafında adres: `appsettings.json → Update:FeedUrl` (varsayılan yukarı
 ## Notlar
 - **Inno → Velopack geçişi:** ilk Velopack `Setup.exe` her PC'ye elle kurulmalı. Sonrası otomatik.
 - Geçişte eski Inno kurulumundaki Ayarlar-ekranı değişiklikleri %APPDATA%'ya taşınmaz (bundle'dan seed edilir)
-  → ilk Velopack kurulumundan sonra **Ayarlar** ekranını bir kez kontrol et (Cloud/SyncApiKey/şube/kamera/POS).
+  → ilk Velopack kurulumundan sonra **Ayarlar** ekranını bir kez kontrol et (Cloud/SyncApiKey/şube/kamera).
 - **Kod imzalama yok** (vpk "not signed" uyarısı verir). Sertifikan varsa `vpk pack ... --signTemplate "signtool sign ... {{file}}"` ile imzala → Windows SmartScreen uyarısı azalır.
 - Sürüm karşılaştırması assembly `Version` ile yapılır; `csproj <Version>` ile `--packVersion` HEP aynı olmalı.

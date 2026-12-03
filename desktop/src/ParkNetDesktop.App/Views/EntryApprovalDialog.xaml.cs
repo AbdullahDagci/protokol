@@ -4,7 +4,7 @@ using System.Windows.Threading;
 namespace ParkNetDesktop.Views;
 
 /// <summary>
-/// Ödeme kapalı şubede, abone/ücretsiz olmayan araç ANPR girişinde operatör onayı.
+/// İzinli plaka listesinde olmayan (veya okunamayan) araç ANPR girişinde operatör onayı.
 /// İzin Ver → giriş bariyeri açılır + kayıt; Reddet → bariyer açılmaz, kayıt atılmaz.
 /// Operatör karar vermezse N saniye sonra otomatik REDDET (güvenli taraf) — modal ekranda asılı kalmasın.
 /// </summary>

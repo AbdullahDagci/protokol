@@ -15,13 +15,12 @@ public partial class AnprViewModel : ObservableObject
     public ICollectionView View { get; }
 
     [ObservableProperty] private string filter = "";
-    [ObservableProperty] private string statusFilter = "ALL"; // ALL | PARKED | PAYMENT_PENDING | EXITED | UNREADABLE
+    [ObservableProperty] private string statusFilter = "ALL"; // ALL | PARKED | EXITED | UNREADABLE
     [ObservableProperty] private int sinceHours = 48;
     [ObservableProperty] private bool isLoading;
     [ObservableProperty] private string sourceLabel = ""; // "Lokal" / "Cloud" — bilgilendirme
 
     [ObservableProperty] private int totalParked;
-    [ObservableProperty] private int totalPaymentPending;
     [ObservableProperty] private int totalExited;
     [ObservableProperty] private int totalUnreadable;
 
@@ -46,6 +45,7 @@ public partial class AnprViewModel : ObservableObject
         if (StatusFilter != "ALL")
         {
             if (StatusFilter == "UNREADABLE") { if (v.PlateNumber != "OKUNAMADI") return false; }
+            else if (StatusFilter == "PARKED") { if (v.Status == "EXITED") return false; }
             else if (v.Status != StatusFilter) return false;
         }
 
@@ -90,8 +90,7 @@ public partial class AnprViewModel : ObservableObject
         _logs.Clear();
         foreach (var l in list) _logs.Add(l);
 
-        TotalParked = _logs.Count(l => l.Status is "PARKED" or "ENTRY_PENDING");
-        TotalPaymentPending = _logs.Count(l => l.Status == "PAYMENT_PENDING");
+        TotalParked = _logs.Count(l => l.Status != "EXITED");
         TotalExited = _logs.Count(l => l.Status == "EXITED");
         TotalUnreadable = _logs.Count(l => l.PlateNumber == "OKUNAMADI");
     }

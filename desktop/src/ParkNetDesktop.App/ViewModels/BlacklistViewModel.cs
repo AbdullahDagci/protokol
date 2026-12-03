@@ -9,22 +9,24 @@ namespace ParkNetDesktop.ViewModels;
 
 /// <summary>
 /// Kara liste plakaları — lokal-first liste.
-/// Online: /api/sync/blacklist (x-api-key, her zaman çalışır); offline: lokal cache (blacklist_cache).
-/// Salt-okunur — ekleme/çıkarma web uygulamasından yapılır.
+/// Online: /api/sync/blacklist/{şube} (x-api-key); offline: şubenin lokal cache'i (blacklist_cache).
+/// Operatör ekleme/çıkarma blacklist_local üzerinden yapılır (aktif şubeye bağlı, sync ile push).
 /// </summary>
 public partial class BlacklistViewModel : ObservableObject
 {
     private readonly ApiClient _api;
     private readonly LocalDb _db;
+    private readonly BranchContext _branchCtx;
     private readonly ObservableCollection<BlacklistDto> _items = new();
     public ICollectionView View { get; }
 
     [ObservableProperty] private string filter = "";
 
-    public BlacklistViewModel(ApiClient api, LocalDb db)
+    public BlacklistViewModel(ApiClient api, LocalDb db, BranchContext branchCtx)
     {
         _api = api;
         _db = db;
+        _branchCtx = branchCtx;
         View = CollectionViewSource.GetDefaultView(_items);
         View.Filter = ItemFilter;
     }
@@ -57,15 +59,18 @@ public partial class BlacklistViewModel : ObservableObject
     {
         _items.Clear();
         _localByPlate.Clear();
+        // Yalnız aktif şubenin kara listesi (şube izolasyonu)
+        var branchId = _branchCtx.CurrentBranchId;
+        if (string.IsNullOrEmpty(branchId)) return;
 
         // Baz liste: online → backend GET (x-api-key); yoksa lokal cache
         List<BlacklistDto> baseList;
         try
         {
-            baseList = await _api.GetBlacklistForCacheAsync();
+            baseList = await _api.GetBlacklistForCacheAsync(branchId);
             if (baseList.Count == 0)
             {
-                var cached = await _db.GetCachedBlacklistAsync();
+                var cached = await _db.GetCachedBlacklistAsync(branchId);
                 if (cached.Count > 0) baseList = cached;
             }
         }
@@ -73,7 +78,7 @@ public partial class BlacklistViewModel : ObservableObject
         {
             try
             {
-                baseList = await _db.GetCachedBlacklistAsync();
+                baseList = await _db.GetCachedBlacklistAsync(branchId);
                 Serilog.Log.Information("[Blacklist] Backend erişilemedi — lokal cache kullanıldı ({n})", baseList.Count);
             }
             catch (Exception ex)
@@ -88,7 +93,7 @@ public partial class BlacklistViewModel : ObservableObject
         // pasifler (operatör çıkardı) hem listeyi hem cache'i bastırır.
         var removed = new HashSet<string>();
         List<BlacklistLocal> locals;
-        try { locals = await _db.GetAllLocalBlacklistAsync(); }
+        try { locals = await _db.GetAllLocalBlacklistAsync(branchId); }
         catch { locals = new(); }
 
         foreach (var l in locals)

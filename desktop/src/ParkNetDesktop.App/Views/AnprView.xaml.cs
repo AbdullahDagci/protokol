@@ -5,7 +5,6 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using ParkNetDesktop.Services;
-using ParkNetDesktop.Services.Pos;
 using ParkNetDesktop.ViewModels;
 
 namespace ParkNetDesktop.Views;
@@ -14,7 +13,6 @@ public partial class AnprView : UserControl
 {
     private readonly CameraService _cameraSvc;
     private readonly AnprViewModel _vm;
-    private readonly IPosTerminal _pos;
     private readonly SyncService _sync;
     private readonly NotificationService _notify;
     private DispatcherTimer? _refreshTimer;
@@ -28,7 +26,6 @@ public partial class AnprView : UserControl
         InitializeComponent();
         _cameraSvc = App.GetService<CameraService>();
         _vm = App.GetService<AnprViewModel>();
-        _pos = App.GetService<IPosTerminal>();
         _sync = App.GetService<SyncService>();
         _notify = App.GetService<NotificationService>();
         DataContext = _vm;
@@ -36,25 +33,15 @@ public partial class AnprView : UserControl
         var appVer = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "—";
         AppVersionText.Text = $"ParkNet Desktop v{appVer}";
 
-        // Şube + Kapı + POS etiketi
+        // Şube + Kapı etiketi
         var gate = App.GetService<GateContext>();
         var branchCtx = App.GetService<BranchContext>();
-        var config = App.GetService<Microsoft.Extensions.Configuration.IConfiguration>();
         BranchNameRun.Text = branchCtx.CurrentBranchName ?? "—";
         GateNameRun.Text = gate.IsConfigured ? gate.DisplayName : "Tek Kapı";
 
-        // POS cihazı — driver Mock ise "Mock POS", Halkbank ise "Halkbank @ IP:port"
-        var driver = (config["Pos:Driver"] ?? "Mock").Trim();
-        var posHost = config["Pos:Host"] ?? "";
-        var posPort = config["Pos:Port"] ?? "";
-        PosNameRun.Text = driver.Equals("Mock", StringComparison.OrdinalIgnoreCase)
-            ? "Mock POS"
-            : (string.IsNullOrEmpty(posHost) ? driver : $"{driver} {posHost}:{posPort}");
-        PosDetailText.Text = $" ({_pos.Identifier})";
-
         _vm.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName is nameof(_vm.TotalParked) or nameof(_vm.TotalPaymentPending) or nameof(_vm.TotalExited) or nameof(_vm.TotalUnreadable))
+            if (e.PropertyName is nameof(_vm.TotalParked) or nameof(_vm.TotalExited) or nameof(_vm.TotalUnreadable))
             { UpdateOccupancy(); UpdateFilterChips(); }
         };
 
@@ -98,23 +85,15 @@ public partial class AnprView : UserControl
         ClockText.Text = DateTime.Now.ToString("HH:mm:ss");
         DateText.Text = DateTime.Now.ToString("dd MMMM dddd", new System.Globalization.CultureInfo("tr-TR"));
 
-        // POS + backend canlı durum kontrolü (30 sn'de bir)
+        // Backend canlı durum kontrolü (30 sn'de bir)
         _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
-        _statusTimer.Tick += async (_, _) => await RefreshStatusAsync();
+        _statusTimer.Tick += (_, _) => RefreshStatus();
         _statusTimer.Start();
-        _ = RefreshStatusAsync();
+        RefreshStatus();
     }
 
-    private async Task RefreshStatusAsync()
+    private void RefreshStatus()
     {
-        // POS ping
-        bool posOk = false;
-        try { posOk = await _pos.PingAsync(); } catch { }
-        PosStatusText.Text = posOk ? "Bağlı" : "Bağlantı yok";
-        PosStatusText.Foreground = posOk
-            ? new SolidColorBrush(Color.FromRgb(0x22, 0xc5, 0x5e))
-            : new SolidColorBrush(Color.FromRgb(0xef, 0x44, 0x44));
-
         // Backend (SyncService kendi periyodik ping yapıyor — anlık değer kullan)
         var apiOk = _sync.IsOnline;
         ApiStatusText.Text = apiOk ? "Çevrimiçi" : "Çevrimdışı";
@@ -198,11 +177,9 @@ public partial class AnprView : UserControl
 
     private void UpdateFilterChips()
     {
-        var totalInside = _vm.TotalParked + _vm.TotalPaymentPending;
         var totalAll = _vm.View.SourceCollection.OfType<Models.VehicleLogFull>().Count();
         FilterAll.Content        = $"Tümü ({totalAll})";
         FilterParked.Content     = $"İçeride ({_vm.TotalParked})";
-        FilterPending.Content    = $"Bekleyen ({_vm.TotalPaymentPending})";
         FilterExited.Content     = $"Çıktı ({_vm.TotalExited})";
         FilterUnreadable.Content = $"Okunamadı ({_vm.TotalUnreadable})";
     }
@@ -210,20 +187,19 @@ public partial class AnprView : UserControl
     private void SetFilter(string status, System.Windows.Controls.Primitives.ToggleButton chosen)
     {
         _vm.StatusFilter = status;
-        foreach (var t in new[] { FilterAll, FilterParked, FilterPending, FilterExited, FilterUnreadable })
+        foreach (var t in new[] { FilterAll, FilterParked, FilterExited, FilterUnreadable })
             t.IsChecked = t == chosen;
     }
 
     private void FilterAll_Click(object s, RoutedEventArgs e)        => SetFilter("ALL", FilterAll);
     private void FilterParked_Click(object s, RoutedEventArgs e)     => SetFilter("PARKED", FilterParked);
-    private void FilterPending_Click(object s, RoutedEventArgs e)    => SetFilter("PAYMENT_PENDING", FilterPending);
     private void FilterExited_Click(object s, RoutedEventArgs e)     => SetFilter("EXITED", FilterExited);
     private void FilterUnreadable_Click(object s, RoutedEventArgs e) => SetFilter("UNREADABLE", FilterUnreadable);
 
     private void UpdateOccupancy()
     {
-        var total = _vm.TotalParked + _vm.TotalPaymentPending + _vm.TotalExited;
-        var occupied = _vm.TotalParked + _vm.TotalPaymentPending;
+        var total = _vm.TotalParked + _vm.TotalExited;
+        var occupied = _vm.TotalParked;
         var pct = total > 0 ? Math.Round(100.0 * occupied / total) : 0;
         OccupancyBtn.Content = $"🅿  Doluluk %{pct}";
     }
@@ -245,7 +221,6 @@ public partial class AnprView : UserControl
         if (lastExit is not null)
         {
             Cam2PlateRun.Text = FormatPlate(lastExit.PlateNumber);
-            Cam2AmountRun.Text = lastExit.Amount is null ? "—" : $"₺{lastExit.Amount:N0}";
             Cam2TimeRun.Text = (lastExit.ExitTime ?? lastExit.EntryTime).ToString("dd.MM.yyyy HH:mm:ss");
         }
     }
@@ -274,10 +249,9 @@ public partial class AnprView : UserControl
             LastExitPlate.Text = FormatPlate(lastExit.PlateNumber);
             LastExitTime.Text = (lastExit.ExitTime ?? lastExit.EntryTime).ToString("dd.MM.yyyy HH:mm:ss");
             LastExitDuration.Text = lastExit.Duration is null ? "—" : $"{lastExit.Duration} dakika";
-            LastExitAmount.Text = lastExit.Amount is null ? "—" : $"₺{lastExit.Amount:N2}";
             LastExitImage.Source = LoadImage(lastExit.FullPhotoUrl);
         }
-        else { LastExitPlate.Text = "—"; LastExitTime.Text = LastExitDuration.Text = LastExitAmount.Text = "—"; LastExitImage.Source = null; }
+        else { LastExitPlate.Text = "—"; LastExitTime.Text = LastExitDuration.Text = "—"; LastExitImage.Source = null; }
     }
 
     private static BitmapImage? LoadImage(string? url)
@@ -377,23 +351,10 @@ public partial class AnprView : UserControl
             UpdateLastEntryExitPanels();
             UpdateLatestPlateBars();
 
-            // Bilgi modalı (3sn) — manuel giriş
+            // Bilgi modalı (3sn) — manuel giriş (izinli plaka ise kurum/şirket bilgisiyle)
             var plate = dlg.PlateResult;
             if (!string.IsNullOrWhiteSpace(plate))
-            {
-                var db = App.GetService<LocalDb>();
-                var bid = App.GetService<BranchContext>().CurrentBranchId ?? "";
-                // Ödeme kapalı şubede abone/ücretsiz plaka KONTROL EDİLMEZ → rozetsiz modal.
-                if (await db.GetBranchPaymentEnabledAsync(bid))
-                {
-                    var (kind, label, detail) = await db.GetPlateInfoAsync(plate);
-                    VehicleInfoDialog.ShowFor(plate, isEntry: true, kind, label, detail);
-                }
-                else
-                {
-                    VehicleInfoDialog.ShowFor(plate, isEntry: true, ParkNetDesktop.Models.PlateKind.None, null, null);
-                }
-            }
+                await ShowPlateInfoAsync(plate, isEntry: true);
         }
     }
 
@@ -402,59 +363,24 @@ public partial class AnprView : UserControl
         var dlg = new ManualEntryDialog(ManualEntryDialog.Mode.Exit) { Owner = Window.GetWindow(this) };
         if (dlg.ShowDialog() != true) return;
 
+        // Çıkış: kayıt varsa EXITED yapıldı, yoksa yalnız bariyer — her iki durumda çıkış bariyerini aç.
+        await OpenBarrierAsync(_exitCam, "Çıkış", ExitBarrierBtn);
+
         await _vm.LoadAsync();
         UpdateLastEntryExitPanels();
         UpdateLatestPlateBars();
 
-        // Ödeme gerekiyorsa POS-only modalı aç (validator devreye girmez)
-        if (dlg.ExitVehicleLogId is { Length: > 0 } vid && dlg.ExitRequiresPayment && (dlg.ExitAmount ?? 0) > 0)
-        {
-            var wait = new PaymentWaitDialog(
-                vid,
-                dlg.PlateResult ?? "",
-                dlg.ExitAmount!.Value,
-                dlg.ExitAmountsByCode,
-                dlg.ExitExemptionTypes,
-                dlg.ExitDurationMinutes ?? 0) { Owner = Window.GetWindow(this) };
-            wait.ShowDialog();
+        var plate = dlg.PlateResult;
+        if (!string.IsNullOrWhiteSpace(plate))
+            await ShowPlateInfoAsync(plate, isEntry: false);
+    }
 
-            // Ödeme tamamlandıysa çıkış bariyerini aç (başarısız/iptalde açma — kayıt PAYMENT_PENDING kalır).
-            if (wait.PaymentCompleted)
-                await OpenBarrierAsync(_exitCam, "Çıkış", ExitBarrierBtn);
-
-            // Kara liste: ödeme başarılıysa seçilen geçmiş borçları kapat (EXITED + ₺0 COMPLETED payment)
-            if (wait.PaymentCompleted && dlg.ExitPastDebtIds.Count > 0)
-            {
-                var db = App.GetService<LocalDb>();
-                var gate = App.GetService<GateContext>();
-                var branchId = App.GetService<BranchContext>().CurrentBranchId;
-                var dnow = DateTime.Now;
-                foreach (var debtId in dlg.ExitPastDebtIds)
-                {
-                    await db.UpdateVehicleLogStatusAsync(debtId, "EXITED", exitTime: dnow, amount: 0,
-                        appendNote: $"Geçmiş borç tahsil edildi — kara liste çıkışı {vid} ile kapatıldı");
-                    await db.SavePaymentAsync(new ParkNetDesktop.Models.Payment
-                    {
-                        VehicleLogId = debtId, BranchId = branchId, GateId = gate.Id,
-                        Amount = 0, PaymentMethod = "FREE", Status = "COMPLETED", PaidAt = dnow, Synced = false,
-                    });
-                }
-            }
-
-            await _vm.LoadAsync();
-            UpdateLastEntryExitPanels();
-            UpdateLatestPlateBars();
-        }
-        else if (dlg.ExitAmount.HasValue && dlg.ExitAmount.Value <= 0)
-        {
-            // Ücretsiz / abone / ödeme-kapalı çıkış (EXITED yapıldı) → çıkış bariyerini aç.
-            await OpenBarrierAsync(_exitCam, "Çıkış", ExitBarrierBtn);
-
-            // Bilgi modalı (3sn) — manuel abone/ücretsiz çıkış (eski MessageBox yerine)
-            var plate = dlg.PlateResult ?? "";
-            var (kind, label, detail) = await App.GetService<LocalDb>().GetPlateInfoAsync(plate);
-            VehicleInfoDialog.ShowFor(plate, isEntry: false, kind, label, detail);
-        }
+    private static async Task ShowPlateInfoAsync(string plate, bool isEntry)
+    {
+        var db = App.GetService<LocalDb>();
+        var bid = App.GetService<BranchContext>().CurrentBranchId ?? "";
+        var info = await db.GetPlateInfoAsync(bid, plate);
+        VehicleInfoDialog.ShowFor(plate, isEntry, info);
     }
 
     // Fotoğraf önizleme — Göster butonu
@@ -479,7 +405,7 @@ public partial class AnprView : UserControl
     }
 
     // Üst aksiyon butonları — modal pencere olarak aç
-    private void Quick_FreePlates(object s, RoutedEventArgs e)  => ShowModule(new FreePlatesView(), "Ücretsiz Plakalar");
+    private void Quick_FreePlates(object s, RoutedEventArgs e)  => ShowModule(new FreePlatesView(), "İzinli Plakalar");
 
     private void ShowModule(System.Windows.Controls.UserControl view, string title)
     {
@@ -493,14 +419,15 @@ public partial class AnprView : UserControl
         var help =
             "ParkNet Desktop — Yardım\n\n" +
             "ÜST BAR\n" +
-            "• Aboneler / Kara Liste: ilgili ekrana gider\n" +
-            "• Ayarlar: şube, kamera, POS ve sync ayarları\n" +
+            "• İzinli Plakalar: şubenin izinli (kurum/şirket) plaka listesi\n" +
+            "• Ayarlar: şube, kamera ve sync ayarları\n" +
             "• Doluluk: anlık doluluk oranı (gösterge)\n" +
             "• Acil Durum: onayla → TÜM bariyerleri açar (tahliye)\n" +
             "• Oturumu Kapat: güvenli çıkış, giriş ekranına döner\n\n" +
             "GİRİŞ / ÇIKIŞ\n" +
             "• Manuel Giriş / Manuel Çıkış: alt panellerdeki butonlar\n" +
-            "• İçeride kaydı olmayan araç çıkışında geriye dönük çıkış otomatik açılır\n" +
+            "• İzinli plaka girişte otomatik geçer; diğer araçlar için onay penceresi açılır\n" +
+            "• Çıkışta bariyer her zaman açılır (giriş kaydı olmasa da)\n" +
             "• Foto önizleme: tekerlek=yakınlaştır, sürükle=gez, çift tık=sıfırla\n\n" +
             "KISAYOLLAR (diyaloglarda)\n" +
             "• Enter: onayla   •   Esc: kapat\n\n" +

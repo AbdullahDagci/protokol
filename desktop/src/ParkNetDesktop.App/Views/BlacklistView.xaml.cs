@@ -11,6 +11,8 @@ public partial class BlacklistView : UserControl
 {
     private readonly BlacklistViewModel _vm;
     private readonly LocalDb _db;
+    private static string BranchId =>
+        App.GetService<BranchContext>().CurrentBranchId ?? throw new InvalidOperationException("Aktif şube yok");
 
     public BlacklistView()
     {
@@ -38,7 +40,7 @@ public partial class BlacklistView : UserControl
         var dlg = new BlacklistEditDialog { Owner = Window.GetWindow(this) };
         if (dlg.ShowDialog() == true)
         {
-            await _db.UpsertLocalBlacklistAsync(dlg.Result);
+            await _db.UpsertLocalBlacklistAsync(BranchId, dlg.Result);
             await ReloadAsync();
         }
     }
@@ -62,7 +64,7 @@ public partial class BlacklistView : UserControl
         var dlg = new BlacklistEditDialog(seed) { Owner = Window.GetWindow(this) };
         if (dlg.ShowDialog() == true)
         {
-            await _db.UpsertLocalBlacklistAsync(dlg.Result);
+            await _db.UpsertLocalBlacklistAsync(BranchId, dlg.Result);
             await ReloadAsync();
         }
     }
@@ -77,9 +79,9 @@ public partial class BlacklistView : UserControl
 
         var local = _vm.GetLocalFor(row);
         if (local is not null)
-            await _db.DeleteLocalBlacklistAsync(local.Id);
+            await _db.DeleteLocalBlacklistAsync(BranchId, local.Id);
         else
-            await _db.SoftDeleteBlacklistByPlateAsync(row.PlateNumber, row.Reason, row.Notes);
+            await _db.SoftDeleteBlacklistByPlateAsync(BranchId, row.PlateNumber, row.Reason, row.Notes);
 
         await ReloadAsync();
     }

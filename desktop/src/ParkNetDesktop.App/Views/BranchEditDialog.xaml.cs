@@ -15,6 +15,9 @@ public partial class BranchEditDialog : Window
 
     public BranchEditDialog(BranchOption? existing)
     {
+        // Şube yönetimi yalnız ADMIN'e açık — başka yerden açılmaya çalışılırsa da engelle.
+        if (App.GetService<AuthService>().CurrentUser?.IsAdmin != true)
+            throw new UnauthorizedAccessException("Şube yönetimi yalnızca Admin kullanıcılarına açıktır.");
         InitializeComponent();
         _db = App.GetService<LocalDb>();
         _sync = App.GetService<SyncService>();

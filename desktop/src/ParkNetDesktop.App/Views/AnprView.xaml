@@ -75,7 +75,7 @@
             <DockPanel>
                 <!-- Sol: Modül butonları -->
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
-                    <Button Content="🆓  Ücretsiz Plaka"  Style="{StaticResource StatusBtn}" Background="#0891b2" Click="Quick_FreePlates"/>
+                    <Button Content="🆓  İzinli Plakalar"  Style="{StaticResource StatusBtn}" Background="#0891b2" Click="Quick_FreePlates"/>
                     <Button Content="❓  Yardım"          Style="{StaticResource ActionBtn}" Click="Quick_Help"/>
                     <Button Content="⚙  Ayarlar"         Style="{StaticResource ActionBtn}" Click="Quick_Settings"/>
                 </StackPanel>
@@ -88,8 +88,6 @@
                             <Run x:Name="BranchNameRun" Text="—" FontWeight="Bold"/>
                             <Run Text=" · 🚧 " Foreground="#94a3b8"/>
                             <Run x:Name="GateNameRun" Text="—" FontWeight="Bold" Foreground="#facc15"/>
-                            <Run Text=" · 💳 " Foreground="#94a3b8"/>
-                            <Run x:Name="PosNameRun" Text="—" FontWeight="Bold" Foreground="#60a5fa"/>
                         </TextBlock>
                     </Border>
                     <Button x:Name="OccupancyBtn" Content="🅿  Doluluk %--" Style="{StaticResource StatusBtn}" Background="#16a34a"/>
@@ -105,10 +103,6 @@
         <Border DockPanel.Dock="Bottom" Background="#0c1221" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Padding="10,4">
             <DockPanel>
                 <TextBlock DockPanel.Dock="Left" Foreground="{DynamicResource TextSecondary}" FontSize="11">
-                    <Run Text="POS:" Foreground="{DynamicResource TextMuted}"/>
-                    <Run x:Name="PosStatusText" Text="—"   Foreground="{DynamicResource TextMuted}" FontWeight="Bold"/>
-                    <Run x:Name="PosDetailText" Text=""   Foreground="{DynamicResource TextMuted}"/>
-                    <Run Text=" · "/>
                     <Run Text="Backend:" Foreground="{DynamicResource TextMuted}"/>
                     <Run x:Name="ApiStatusText" Text="—"  Foreground="{DynamicResource TextMuted}" FontWeight="Bold"/>
                 </TextBlock>
@@ -153,7 +147,6 @@
                         <WrapPanel>
                             <ToggleButton x:Name="FilterAll"        Style="{StaticResource FilterChip}" IsChecked="True" Click="FilterAll_Click"        Tag="#0ea5e9"/>
                             <ToggleButton x:Name="FilterParked"     Style="{StaticResource FilterChip}"                  Click="FilterParked_Click"     Tag="#22c55e"/>
-                            <ToggleButton x:Name="FilterPending"    Style="{StaticResource FilterChip}"                  Click="FilterPending_Click"    Tag="#f59e0b"/>
                             <ToggleButton x:Name="FilterExited"     Style="{StaticResource FilterChip}"                  Click="FilterExited_Click"     Tag="#94a3b8"/>
                             <ToggleButton x:Name="FilterUnreadable" Style="{StaticResource FilterChip}"                  Click="FilterUnreadable_Click" Tag="#ef4444"/>
                         </WrapPanel>
@@ -244,8 +237,6 @@
                                         <TextBlock FontSize="10" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis">
                                             <Run Text="DURUM: "/>
                                             <Run Text="{Binding StatusLabel, Mode=OneWay}"/>
-                                            <Run Text="  TUTAR: "/>
-                                            <Run Text="{Binding Amount, StringFormat=₺{0:N2}, TargetNullValue=—, Mode=OneWay}" Foreground="{DynamicResource AccentYellow}"/>
                                         </TextBlock>
                                     </StackPanel>
 
@@ -260,9 +251,6 @@
                                                 <Setter Property="Visibility" Value="Collapsed"/>
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding Status}" Value="PARKED">
-                                                        <Setter Property="Visibility" Value="Visible"/>
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding Status}" Value="PAYMENT_PENDING">
                                                         <Setter Property="Visibility" Value="Visible"/>
                                                     </DataTrigger>
                                                     <DataTrigger Binding="{Binding Status}" Value="EXITING">
@@ -333,9 +321,6 @@
                             <TextBlock DockPanel.Dock="Right" HorizontalAlignment="Right">
                                 <Run Text="Plaka: " Foreground="#94a3b8" FontSize="11"/>
                                 <Run x:Name="Cam2PlateRun" Text="—" Foreground="#ef4444" FontWeight="Bold" FontSize="13"/>
-                                <Run Text="  " />
-                                <Run Text="Ücret: " Foreground="#94a3b8" FontSize="11"/>
-                                <Run x:Name="Cam2AmountRun" Text="—" Foreground="#facc15" FontWeight="Bold" FontSize="13"/>
                                 <Run Text="  " />
                                 <Run Text="Zaman: " Foreground="#94a3b8" FontSize="11"/>
                                 <Run x:Name="Cam2TimeRun" Text="—" Foreground="#e2e8f0" FontSize="11" FontFamily="Consolas"/>
@@ -424,13 +409,9 @@
                                     <TextBlock Text="ZAMAN" FontSize="10" Foreground="#94a3b8" FontWeight="Bold"/>
                                     <TextBlock x:Name="LastExitTime" Text="—" FontSize="13" Foreground="#e2e8f0" FontFamily="Consolas"/>
                                 </StackPanel>
-                                <StackPanel Margin="0,0,22,0" VerticalAlignment="Bottom">
+                                <StackPanel VerticalAlignment="Bottom">
                                     <TextBlock Text="SÜRE" FontSize="10" Foreground="#94a3b8" FontWeight="Bold"/>
                                     <TextBlock x:Name="LastExitDuration" Text="—" FontSize="13" Foreground="#e2e8f0"/>
-                                </StackPanel>
-                                <StackPanel VerticalAlignment="Bottom">
-                                    <TextBlock Text="ÜCRET" FontSize="10" Foreground="#94a3b8" FontWeight="Bold"/>
-                                    <TextBlock x:Name="LastExitAmount" Text="—" FontSize="18" FontWeight="Bold" Foreground="#facc15" FontFamily="Consolas"/>
                                 </StackPanel>
                             </StackPanel>
                         </Grid>

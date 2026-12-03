@@ -7,7 +7,7 @@ namespace ParkNetDesktop.Views;
 
 /// <summary>
 /// Araç giriş/çıkışında ~3 sn görünüp otomatik kapanan bilgi modalı:
-/// yön (Giriş/Çıkış) + plaka + abone durumu (ABONE / ABONE DEĞİL) + abone adı.
+/// yön (Giriş/Çıkış) + plaka + izinli plaka rozeti (kurum / şirket) + ad.
 /// Bloklamaz ve fokus çalmaz (ShowActivated=False, Topmost). ANPR (arka plan) ve manuel
 /// (UI) yollarından <see cref="ShowFor"/> ile çağrılır; aynı anda yalnız bir tane gösterilir.
 /// </summary>
@@ -15,7 +15,7 @@ public partial class VehicleInfoDialog : Window
 {
     private static VehicleInfoDialog? _current;
 
-    public VehicleInfoDialog(string plate, bool isEntry, PlateKind kind, string? label, string? detail)
+    public VehicleInfoDialog(string plate, bool isEntry, PlateInfo info)
     {
         InitializeComponent();
 
@@ -34,32 +34,22 @@ public partial class VehicleInfoDialog : Window
             RootBorder.BorderBrush = Brush("#dc2626");
         }
 
-        switch (kind)
+        if (info.IsFreePlate)
         {
-            case PlateKind.Subscriber:
-                BadgeText.Text = "✓ ABONE";
-                BadgeText.Foreground = Brush("#22c55e");
-                BadgeBorder.Background = Brush("#16331f");
-                if (!string.IsNullOrWhiteSpace(label)) NameText.Text = label;   // abone adı
-                else NameText.Visibility = Visibility.Collapsed;
-                break;
-
-            case PlateKind.FreePlate:
-                // Rozet = muafiyet tipi (Gazi/Şehit/Engelli) öncelikli; yoksa açıklama (BASIN, MECLİS ÜYELERİ vb.);
-                // ikisi de yoksa "Ücretsiz Plaka".
-                var primary = !string.IsNullOrWhiteSpace(label) ? label : detail;
-                BadgeText.Text = string.IsNullOrWhiteSpace(primary) ? "★ ÜCRETSİZ PLAKA" : "★ " + primary;
-                BadgeText.Foreground = Brush("#2dd4bf");
-                BadgeBorder.Background = Brush("#0f2e2b");
-                // Alt satır = açıklama — yalnız muafiyet tipi rozette gösterildiyse (yoksa açıklama zaten rozette).
-                if (!string.IsNullOrWhiteSpace(label) && !string.IsNullOrWhiteSpace(detail)) NameText.Text = detail;
-                else NameText.Visibility = Visibility.Collapsed;
-                break;
-
-            default: // PlateKind.None — abone değil: rozet GÖSTERME (sadece yön + plaka)
-                BadgeBorder.Visibility = Visibility.Collapsed;
-                NameText.Visibility = Visibility.Collapsed;
-                break;
+            // Rozet = kurum / şirket (ikisi de varsa "Kurum · Şirket"); yoksa "İzinli Plaka". Alt satır = ad / açıklama.
+            var owner = string.Join(" · ", new[] { info.InstitutionName, info.CompanyName }.Where(s => !string.IsNullOrWhiteSpace(s)));
+            BadgeText.Text = string.IsNullOrWhiteSpace(owner) ? "★ İZİNLİ PLAKA" : "★ " + owner;
+            BadgeText.Foreground = Brush("#2dd4bf");
+            BadgeBorder.Background = Brush("#0f2e2b");
+            var sub = !string.IsNullOrWhiteSpace(info.Name) ? info.Name : info.Description;
+            if (!string.IsNullOrWhiteSpace(sub)) NameText.Text = sub;
+            else NameText.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            // İzinli plaka değil: rozet GÖSTERME (sadece yön + plaka)
+            BadgeBorder.Visibility = Visibility.Collapsed;
+            NameText.Visibility = Visibility.Collapsed;
         }
 
         // 3 sn sonra otomatik kapan.
@@ -74,7 +64,7 @@ public partial class VehicleInfoDialog : Window
     /// UI thread'e geçip bilgi modalını gösterir (önceki açık olanı kapatır). Bloklamaz,
     /// fokus çalmaz. Hem ANPR (arka plan thread) hem manuel (UI thread) yollarından güvenli.
     /// </summary>
-    public static void ShowFor(string plate, bool isEntry, PlateKind kind, string? label, string? detail)
+    public static void ShowFor(string plate, bool isEntry, PlateInfo info)
     {
         var app = Application.Current;
         if (app is null) return;
@@ -83,7 +73,7 @@ public partial class VehicleInfoDialog : Window
             try
             {
                 _current?.Close();
-                var d = new VehicleInfoDialog(plate, isEntry, kind, label, detail);
+                var d = new VehicleInfoDialog(plate, isEntry, info);
                 try { if (app.MainWindow is { IsVisible: true } mw) d.Owner = mw; } catch { }
                 _current = d;
                 d.Closed += (_, _) => { if (ReferenceEquals(_current, d)) _current = null; };

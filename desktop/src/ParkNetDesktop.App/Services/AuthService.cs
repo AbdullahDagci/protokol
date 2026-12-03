@@ -58,7 +58,8 @@ public class AuthService
         var localUser = await _db.FindUserByIdentifierAsync(identifier);
         if (localUser is not null && BCrypt.Net.BCrypt.Verify(password, localUser.PasswordHash))
         {
-            SetAuthOffline(new AuthUser(localUser.Id, localUser.Email, localUser.Name, localUser.Role, localUser.BranchId, null));
+            SetAuthOffline(new AuthUser(localUser.Id, localUser.Email, localUser.Name, localUser.Role.ToUpperInvariant(),
+                localUser.BranchId, null, AssignedBranches(localUser.BranchIds, localUser.BranchId)));
             _log.LogInformation("[Auth] LOKAL login başarılı: {id} ({role})", identifier, localUser.Role);
             return new LoginResponse(null, CurrentUser, false, null, null);
         }
@@ -95,6 +96,7 @@ public class AuthService
                         PasswordHash = BCrypt.Net.BCrypt.HashPassword(password, workFactor: 11),
                         Role = authUser.Role,
                         BranchId = authUser.BranchId,
+                        BranchIds = authUser.BranchIds.ToList(),
                         IsActive = true,
                     }, source: "backend");
                 }
@@ -173,7 +175,21 @@ public class AuthService
     }
 
     private AuthUser ToAuthUser(UserRaw u)
-        => new(u.Id, u.Email ?? u.Username ?? "", u.Name, MapRole(u.Role), PickBranchId(u), u.GateId);
+    {
+        var role = MapRole(u.Role);
+        // ADMIN: branchIds boş = tüm şubeler. Diğerleri: atanmış şubeler (eski backend yalnız branchId döner).
+        var ids = role == "ADMIN" ? new List<string>() : AssignedBranches(u.BranchIds, u.BranchId);
+        return new(u.Id, u.Email ?? u.Username ?? "", u.Name, role, PickBranchId(u), u.GateId, ids);
+    }
+
+    /// <summary>Atanmış şube listesi: liste doluysa o; değilse eski tek-şube alanı; ikisi de boşsa boş liste.</summary>
+    private static List<string> AssignedBranches(IEnumerable<string>? ids, string? legacyBranchId)
+    {
+        var list = (ids ?? Enumerable.Empty<string>()).Where(s => !string.IsNullOrWhiteSpace(s))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (list.Count == 0 && !string.IsNullOrWhiteSpace(legacyBranchId)) list.Add(legacyBranchId!);
+        return list;
+    }
 
     /// <summary>Yeni ParkNet.Api rol adlarını desktop'ın enum-string rollerine çevirir.</summary>
     private static string MapRole(string role) => role switch
@@ -189,7 +205,7 @@ public class AuthService
     private string? PickBranchId(UserRaw u)
     {
         if (!string.IsNullOrEmpty(u.BranchId)) return u.BranchId;
-        if (u.BranchIds is not { Count: > 0 }) return null; // şube kısıtı yok
+        if (u.BranchIds is not { Count: > 0 }) return null; // atanmış şube yok (ADMIN veya atamasız)
         return u.BranchIds.FirstOrDefault(b => _configBranchIds.Contains(b, StringComparer.OrdinalIgnoreCase))
                ?? u.BranchIds[0];
     }

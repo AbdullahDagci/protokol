@@ -1,6 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using ParkNetDesktop.Models;
 using ParkNetDesktop.Services;
 
 namespace ParkNetDesktop.ViewModels;
@@ -9,8 +8,10 @@ public partial class LoginViewModel : ObservableObject
 {
     private readonly AuthService _auth;
     private readonly BranchContext _branchCtx;
-    private readonly LocalDb _db;
     private readonly SyncService _sync;
+
+    // Masaüstü uygulamasına girebilen roller (ADMIN = tüm şubeler; diğerleri yalnız atanmış şubeler)
+    private static readonly string[] AllowedRoles = { "ADMIN", "MANAGER", "OPERATOR" };
 
     [ObservableProperty] private string email = "";
     [ObservableProperty] private string password = "";
@@ -18,29 +19,39 @@ public partial class LoginViewModel : ObservableObject
     [ObservableProperty] private string? tempToken;
     [ObservableProperty] private string? phoneMasked;
     [ObservableProperty] private bool isOtpStep;
+    [ObservableProperty] private bool isBranchStep;
     [ObservableProperty] private bool isBusy;
     [ObservableProperty] private string? errorText;
     [ObservableProperty] private BranchOption? selectedBranch;
+    [ObservableProperty] private IReadOnlyList<BranchOption> allowedBranches = Array.Empty<BranchOption>();
 
-    public IReadOnlyList<BranchOption> AvailableBranches => _branchCtx.AvailableBranches;
-    public bool HasMultipleBranches => AvailableBranches.Count > 1;
+    /// <summary>Giriş öncesi bilgi: bu PC'deki şube(ler). Seçim, giriş sonrası yalnız yetkili şubeler arasından yapılır.</summary>
+    public string PcBranchesLabel => _branchCtx.AllBranches.Count switch
+    {
+        0 => "Şube tanımlı değil",
+        1 => _branchCtx.AllBranches[0].Name,
+        var n => $"{n} şube — giriş sonrası seçilir",
+    };
+
+    /// <summary>Kimlik adımı görünür mü (OTP ve şube seçimi adımlarında gizli).</summary>
+    public bool IsCredentialStep => !IsOtpStep && !IsBranchStep;
+
+    partial void OnIsOtpStepChanged(bool value) => OnPropertyChanged(nameof(IsCredentialStep));
+    partial void OnIsBranchStepChanged(bool value) => OnPropertyChanged(nameof(IsCredentialStep));
 
     public event EventHandler? LoginSucceeded;
 
-    public LoginViewModel(AuthService auth, BranchContext branchCtx, LocalDb db, SyncService sync)
+    public LoginViewModel(AuthService auth, BranchContext branchCtx, SyncService sync)
     {
         _auth = auth;
         _branchCtx = branchCtx;
-        _db = db;
         _sync = sync;
-        // Şube config'ten sabit gelir — kullanıcı seçemez, ilk (tek) şube otomatik atanır
-        SelectedBranch = AvailableBranches.FirstOrDefault();
     }
 
     [RelayCommand]
     private async Task LoginAsync()
     {
-        if (SelectedBranch is null)
+        if (_branchCtx.AllBranches.Count == 0)
         {
             ErrorText = "Şube tanımlı değil. appsettings.json 'Branches' bölümüne şube ekleyip uygulamayı yeniden başlatın.";
             return;
@@ -63,7 +74,7 @@ public partial class LoginViewModel : ObservableObject
             }
             else
             {
-                await FinalizeLoginAsync();
+                await AuthorizeBranchesAsync();
             }
         }
         catch (Exception ex)
@@ -76,43 +87,72 @@ public partial class LoginViewModel : ObservableObject
         }
     }
 
-    /// <summary>Login başarılı olduğunda: branch yetki kontrolü + branch set + cache sıfırla + opsiyonel sync.</summary>
-    private async Task FinalizeLoginAsync()
+    /// <summary>
+    /// Kimlik doğrulandıktan sonra (online veya lokal): rol kontrolü + yetkili şubeleri hesapla.
+    /// ADMIN → bu PC'deki tüm şubeler; diğer roller → atanmış şubeler ∩ bu PC'nin şubeleri. Kesişim boşsa giriş REDDEDİLİR.
+    /// Tek yetkili şube → doğrudan aktif; birden fazla → şube seçimi adımı (yalnız yetkili şubeler listelenir).
+    /// </summary>
+    private async Task AuthorizeBranchesAsync()
     {
-        if (SelectedBranch is null) { ErrorText = "Şube tanımlı değil (appsettings.json 'Branches')."; return; }
         var user = _auth.CurrentUser;
-
-        // Masaüstü uygulamasına yalnızca Operatör ve Yönetici rolleri girebilir
-        if (user is null
-            || !(user.Role.Equals("OPERATOR", StringComparison.OrdinalIgnoreCase)
-                 || user.Role.Equals("MANAGER", StringComparison.OrdinalIgnoreCase)))
+        if (user is null || !AllowedRoles.Contains(user.Role, StringComparer.OrdinalIgnoreCase))
         {
             _auth.Logout();
-            ErrorText = "Bu uygulamaya yalnızca Operatör veya Yönetici rolündeki kullanıcılar giriş yapabilir.";
+            IsOtpStep = false;
+            ErrorText = "Bu uygulamaya yalnızca Yönetici veya Operatör rolündeki kullanıcılar giriş yapabilir.";
             return;
         }
 
-        // Kullanıcı tek şubeye bağlıysa seçilen şube ile uyuşmalı (online/offline farketmez)
-        if (user is not null && !string.IsNullOrEmpty(user.BranchId)
-            && !user.BranchId.Equals(SelectedBranch.Id, StringComparison.OrdinalIgnoreCase))
-        {
-            _auth.Logout();
-            ErrorText = $"Kullanıcı '{user.Email}' bu şubeye yetkili değil.";
-            return;
-        }
-
-        // Aktif şube değiştiyse master cache'i sıfırla — başka şubenin abonesi/tarifesi karışmasın
         var previous = _branchCtx.CurrentBranchId;
-        if (previous is not null && previous != SelectedBranch.Id)
+        if (!_branchCtx.SetAllowedFor(user))
         {
-            await _db.ResetMasterCacheAsync();
+            _auth.Logout();
+            IsOtpStep = false;
+            ErrorText = "Bu kullanıcı bu bilgisayardaki şubelere atanmamış. Şube ataması için sistem yöneticinize başvurun.";
+            return;
         }
 
-        _branchCtx.SetActive(SelectedBranch);
+        var allowed = _branchCtx.AvailableBranches;
+        if (allowed.Count == 1)
+        {
+            await ActivateAsync(allowed[0]);
+            return;
+        }
 
-        // Online'sak yeni şubenin master verisini hemen çek — değilse hiç sorun değil
+        AllowedBranches = allowed;
+        SelectedBranch = allowed.FirstOrDefault(b => b.Id == previous) ?? allowed[0];
+        IsOtpStep = false;
+        IsBranchStep = true;
+    }
+
+    [RelayCommand]
+    private async Task ConfirmBranchAsync()
+    {
+        if (SelectedBranch is null) { ErrorText = "Şube seçin"; return; }
+        IsBusy = true; ErrorText = null;
+        try { await ActivateAsync(SelectedBranch); }
+        finally { IsBusy = false; }
+    }
+
+    /// <summary>Yetkili şubeyi aktif yapar (BranchContext yetkisizi reddeder) + opsiyonel master pull.</summary>
+    private async Task ActivateAsync(BranchOption branch)
+    {
+        try
+        {
+            _branchCtx.SetActive(branch);
+        }
+        catch (Exception ex)
+        {
+            _auth.Logout();
+            IsBranchStep = false;
+            ErrorText = ex.Message;
+            return;
+        }
+
+        // Online'sak şubenin master verisini hemen çek — değilse hiç sorun değil
         try { await _sync.PullMasterDataAsync(); } catch { /* offline ise sessiz geç */ }
 
+        IsBranchStep = false;
         LoginSucceeded?.Invoke(this, EventArgs.Empty);
     }
 
@@ -125,7 +165,7 @@ public partial class LoginViewModel : ObservableObject
         try
         {
             await _auth.VerifyOtpAsync(TempToken, OtpCode.Trim());
-            await FinalizeLoginAsync();
+            await AuthorizeBranchesAsync();
         }
         catch (Exception ex)
         {
@@ -150,9 +190,13 @@ public partial class LoginViewModel : ObservableObject
     [RelayCommand]
     private void Cancel()
     {
+        // Şube seçimi adımından geri dönüş = oturumu kapat (yetki temizlenir)
+        if (IsBranchStep) _auth.Logout();
         IsOtpStep = false;
+        IsBranchStep = false;
         OtpCode = "";
         TempToken = null;
         PhoneMasked = null;
+        AllowedBranches = Array.Empty<BranchOption>();
     }
 }

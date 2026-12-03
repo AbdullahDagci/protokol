@@ -13,7 +13,7 @@
             <Border Background="#1f2937" CornerRadius="8" Padding="0,10" Margin="0,16,0,0">
                 <TextBlock x:Name="PlateText" FontSize="26" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center"/>
             </Border>
-            <TextBlock Text="Bu araç abone veya ücretsiz plaka değil. Ödeme kapalı — giriş izni veriyor musunuz?"
+            <TextBlock Text="Bu araç izinli plaka listesinde değil — giriş izni veriyor musunuz?"
                        FontSize="13" Foreground="#e2e8f0" TextWrapping="Wrap" TextAlignment="Center" Margin="0,14,0,0"/>
             <TextBlock x:Name="CountdownText" FontSize="11" Foreground="#94a3b8" HorizontalAlignment="Center" Margin="0,8,0,0"/>
             <Grid Margin="0,16,0,0">

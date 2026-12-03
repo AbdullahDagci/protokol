@@ -6,7 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ParkNetDesktop.Services;
-using ParkNetDesktop.Services.Pos;
 using ParkNetDesktop.ViewModels;
 using ParkNetDesktop.Views;
 using LoginWindow = ParkNetDesktop.Views.LoginWindow;
@@ -175,32 +174,17 @@ public partial class App : Application
         services.AddSingleton<SyncService>();
         services.AddSingleton<HikvisionCallbackServer>();
         services.AddSingleton<HikvisionAlertStreamClient>();
-        services.AddSingleton<BridgeClient>();
-        services.AddSingleton<AutoChargeService>();
         services.AddSingleton<NotificationService>();
         services.AddSingleton<UpdateService>();
         services.AddSingleton<CameraService>();
-        services.AddSingleton<PricingCalculator>();
         services.AddSingleton<AnprEventProcessor>();
         services.AddHostedService<CronScheduler>();
-
-        // POS terminal (Driver config'e göre Mock veya Halkbank)
-        var driver = (config["Pos:Driver"] ?? "Mock").Trim();
-        if (driver.Equals("Halkbank", StringComparison.OrdinalIgnoreCase))
-            services.AddSingleton<IPosTerminal, HalkbankMove5000Terminal>();
-        else if (driver.Equals("Pavo", StringComparison.OrdinalIgnoreCase))
-            services.AddSingleton<IPosTerminal, PavoTerminal>();
-        else
-            services.AddSingleton<IPosTerminal, MockPosTerminal>();
 
         // ViewModels
         services.AddTransient<MainViewModel>();
         services.AddTransient<AnprViewModel>();
         services.AddTransient<LoginViewModel>();
-        services.AddTransient<SubscribersViewModel>();
         services.AddTransient<FreePlatesViewModel>();
-        services.AddTransient<TariffsViewModel>();
-        services.AddTransient<ControlCenterViewModel>();
         services.AddTransient<BlacklistViewModel>();
 
         // Views

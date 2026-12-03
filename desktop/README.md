@@ -1,26 +1,28 @@
 # ParkNet Desktop (WPF)
 
-Şube bilgisayarlarında çalışan Windows masaüstü uygulaması. Mevcut backend ile cloud-first çalışır, internet kesilirse offline işlemleri yerelde tutar, **gece 23:00**'da cloud'a senkronize eder.
+Şube bilgisayarlarında çalışan Windows masaüstü uygulaması. Otopark yalnızca **geçiş kontrolü** için kullanılır:
+kurum/şirketlere ait **izinli plakalar** girişte otomatik geçer, diğer araçlar operatör onayına düşer.
+İnternet kesilirse tüm işlemler yerelde devam eder; kayıtlar periyodik olarak (varsayılan her dakika) cloud'a gönderilir.
 
 ## Özellikler
 
 - 🎥 **Canlı kamera görüntüsü** — Hikvision RTSP (LibVLCSharp)
-- 🚗 **ANPR HTTP Push** — kameralar lokal `:3001` portuna POST atar
-- 💳 **Otomatik ödeme** — KentKart SerialBridge üzerinden validatöre debit
-- 🚪 **Bariyer kontrolü** — Hikvision ISAPI alarm output
-- 🔄 **Cloud senkron** — master data download (5dk), transactions upload (23:00)
+- 🚗 **ANPR** — kameralar lokal porta HTTP Push / ISAPI alertStream
+- ✅ **İzinli plaka geçişi** — şubenin izinli plaka listesindeki araç girişte otomatik geçer (kurum/şirket bilgisi gösterilir)
+- 🙋 **Operatör onayı** — izinli olmayan / okunamayan plaka için onay penceresi (süre dolunca otomatik red)
+- 🚪 **Bariyer kontrolü** — Hikvision ISAPI alarm output; çıkışta bariyer her zaman açılır
+- ⛔ **Kara liste** — girişte uyarı + operatör kararı
+- 👤 **Kullanıcı / şube izolasyonu** — ADMIN tüm şubeler; diğer roller yalnız atandığı şubeler
+- 🔄 **Cloud senkron** — master data (izinli plakalar, kara liste, kameralar, kullanıcılar) + giriş/çıkış kayıtları
 - 📦 **SQLite cache** — offline'da tüm operasyonlar lokal devam eder
 
 ## Mimari
 
 ```
-[Hikvision Cam] ──HTTP Push──▶ [Desktop App :3001] ──▶ [Cloud API]
-                                       │                       │
-                                       ├─▶ [SQLite local]      │
-                                       │                       │
-                                       └─▶ [SerialBridge]──┐   │
-                                                            │   │
-                                                  [KentKart Validator]
+[Hikvision Cam] ──HTTP Push / alertStream──▶ [Desktop App] ──▶ [Cloud API]
+                                                   │
+                                                   ├─▶ [SQLite local]
+                                                   └─▶ [Bariyer (ISAPI)]
 ```
 
 ## Kurulum
@@ -32,9 +34,8 @@
 
 ### Build
 ```powershell
-cd parknet-desktop
 dotnet restore
-dotnet build -c Release
+dotnet build ParkNetDesktop.sln -c Release
 ```
 
 ### Çalıştır (geliştirme)
@@ -58,61 +59,59 @@ dotnet publish src/ParkNetDesktop.App -c Release -r win-x64 --self-contained tru
 
 ### Konfigürasyon
 
-`appsettings.json` (yan yana):
+`appsettings.json` (örnek: `appsettings.example.json`). Çalışma anında `%APPDATA%/ParkNetDesktop/appsettings.json` kullanılır:
 ```json
 {
   "Cloud": {
-    "BaseUrl": "https://otopark.ertansa.com.tr",
+    "BaseUrl": "https://otopark.erzurum.bel.tr",
     "SyncApiKey": "BACKEND .env'deki SYNC_API_KEY"
   },
-  "Branch": {
-    "Id": "BACKEND'deki branch.id (UUID)",
-    "Name": "Aşağı Mumcu"
-  },
+  "Branches": [
+    { "Id": "BACKEND'deki branch.id (UUID)", "Name": "Protokol" }
+  ],
   "LocalServer": {
-    "Port": 3001,
+    "Port": 3010,
     "BindAddress": "0.0.0.0"
   },
-  "SerialBridge": {
-    "Url": "ws://localhost:4000",
-    "DebitTimeoutMs": 70000
+  "Anpr": {
+    "EntryApprovalTimeoutSeconds": 30,
+    "DedupeWindowSeconds": 10
   },
   "Sync": {
-    "MasterPullIntervalMinutes": 5,
-    "TransactionPushCron": "0 23 * * *",
+    "MasterPullIntervalMinutes": 2,
+    "TransactionPushCron": "* * * * *",
     "DbPath": "%APPDATA%/ParkNetDesktop/local.db"
   }
 }
 ```
 
+`Branches` bu bilgisayarın hizmet verdiği şubelerdir. Giriş yapan kullanıcı ADMIN değilse yalnız kendisine atanmış
+şubelerle bu listenin kesişiminde çalışabilir; kesişim boşsa giriş reddedilir.
+
 ### Hikvision kamera ayarı
 Kameranın HTTP Listening (Notification) URL'ini şube PC'sine yönlendir:
 ```
-http://<SUBE_PC_IP>:3001/hikvision/anpr-event
+http://<SUBE_PC_IP>:3010/hikvision/anpr-event
 ```
-
-### Windows Service olarak çalıştırma
-NSSM veya inbuilt SC ile servis kurulumu için sonra script eklenecek.
 
 ## Klasör yapısı
 
 ```
 src/ParkNetDesktop.App/
   App.xaml(.cs)              # Uygulama girişi + DI
-  MainWindow.xaml(.cs)       # Ana pencere, sidebar
+  MainWindow.xaml(.cs)       # Ana pencere
   Models/Models.cs           # Tüm POCO/DTO
   Services/
     ApiClient.cs             # Cloud HTTP API
+    AuthService.cs           # Online/offline login
+    BranchContext.cs         # Aktif şube + yetkili şubeler (izolasyon)
     SyncService.cs           # Master pull + transaction push
     LocalDb.cs               # SQLite (Dapper)
+    AnprEventProcessor.cs    # Giriş/çıkış kararı (izinli plaka / operatör onayı)
     HikvisionCallbackServer.cs  # ANPR HTTP listener
-    BridgeClient.cs          # SerialBridge WebSocket
-    AutoChargeService.cs     # Ödeme orchestration
-    CameraService.cs         # Hikvision ISAPI + RTSP URL
+    CameraService.cs         # Hikvision ISAPI + RTSP URL + bariyer
     CronScheduler.cs         # Background tasks (sync, online check)
   ViewModels/
-    MainViewModel.cs
-    AnprViewModel.cs
   Views/
     AnprView.xaml(.cs)       # Ana ANPR ekranı
   Controls/
@@ -122,15 +121,6 @@ src/ParkNetDesktop.App/
 
 ## Roadmap
 
-Bu MVP iskelettir. Eklenecek:
-- [ ] Login + auth (cloud user'larıyla)
-- [ ] Kontrol Merkezi sayfası
-- [ ] Aboneler / Ücretsiz Plakalar / Tarifeler ekranları
-- [ ] Raporlar
-- [ ] Manuel giriş/çıkış modalı
-- [ ] İstisna uygulama (Gazi/Şehit)
-- [ ] OKUNAMADI plaka düzenleme + fotoğraf zoom
-- [ ] Çoklu kamera grid view
 - [ ] Audio bildirimleri
-- [ ] Online'da ana DB'den okuma (offline cache fallback)
-- [ ] Backend'e ek sync endpoint'leri (branches, users, exemption types)
+- [ ] Çoklu kamera grid view
+- [ ] Windows Service olarak çalıştırma (NSSM/SC script)

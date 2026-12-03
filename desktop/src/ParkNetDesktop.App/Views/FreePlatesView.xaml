@@ -49,7 +49,7 @@
     <Grid Margin="14">
         <Border Background="{DynamicResource BgCard}" CornerRadius="8" BorderBrush="{DynamicResource Border}" BorderThickness="1">
             <DockPanel Margin="16">
-                <TextBlock DockPanel.Dock="Top" Text="🆓  Ücretsiz Plakalar" FontSize="18" FontWeight="Bold"
+                <TextBlock DockPanel.Dock="Top" Text="🆓  İzinli Plakalar" FontSize="18" FontWeight="Bold"
                            Foreground="{DynamicResource AccentGreen}" Margin="0,0,0,14"/>
 
                 <Border DockPanel.Dock="Top" Background="{DynamicResource BgPrimary}" CornerRadius="6" Margin="0,0,0,12" Padding="12,8"
@@ -75,9 +75,9 @@
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="PLAKA" Binding="{Binding PlateNumber}" Width="140" FontFamily="Consolas" FontWeight="Bold"/>
                         <DataGridTextColumn Header="AD" Binding="{Binding Name}" Width="*"/>
-                        <DataGridTextColumn Header="AÇIKLAMA" Binding="{Binding Description}" Width="220"/>
-                        <DataGridTextColumn Header="SEBEP" Binding="{Binding Reason}" Width="160"/>
-                        <DataGridTextColumn Header="TİP" Binding="{Binding Type}" Width="90"/>
+                        <DataGridTextColumn Header="KURUM" Binding="{Binding InstitutionName, Mode=OneWay}" Width="180"/>
+                        <DataGridTextColumn Header="ŞİRKET" Binding="{Binding CompanyName, Mode=OneWay}" Width="180"/>
+                        <DataGridTextColumn Header="AÇIKLAMA" Binding="{Binding Description}" Width="200"/>
                     </DataGrid.Columns>
                 </DataGrid>
             </DockPanel>

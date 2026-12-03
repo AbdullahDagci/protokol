@@ -17,7 +17,6 @@ public partial class ManualEntryDialog : Window
     private readonly ApiClient _api;
     private readonly LocalDb _db;
     private readonly BranchContext _branchCtx;
-    private readonly PricingCalculator _pricing;
     private List<VehicleLogFull> _allVehicles = new();
     private List<MatchItem> _currentMatches = new();
     private bool _formatting;
@@ -37,15 +36,9 @@ public partial class ManualEntryDialog : Window
     }
 
     public string? PlateResult { get; private set; }
+    /// <summary>Çıkışta kapatılan (EXITED) kayıt id'si; içeride kayıt yoksa null (yalnız bariyer).</summary>
     public string? ExitVehicleLogId { get; private set; }
-    public decimal? ExitAmount { get; private set; }
-    public bool ExitRequiresPayment { get; private set; }
     public int? ExitDurationMinutes { get; private set; }
-    /// <summary>İstisna kodu → indirimli tutar haritası (exit-preview'dan). PaymentWaitDialog'da kullanılır.</summary>
-    public Dictionary<string, decimal>? ExitAmountsByCode { get; private set; }
-    public List<ExemptionTypeRef>? ExitExemptionTypes { get; private set; }
-    /// <summary>Kara liste çıkışında tahsil için seçilen geçmiş borç (PAYMENT_PENDING) log id'leri — ödeme sonrası kapatılır.</summary>
-    public List<string> ExitPastDebtIds { get; private set; } = new();
 
     public ManualEntryDialog(Mode mode)
     {
@@ -54,7 +47,6 @@ public partial class ManualEntryDialog : Window
         _api = App.GetService<ApiClient>();
         _db = App.GetService<LocalDb>();
         _branchCtx = App.GetService<BranchContext>();
-        _pricing = App.GetService<PricingCalculator>();
 
         if (mode == Mode.Entry)
         {
@@ -192,8 +184,7 @@ public partial class ManualEntryDialog : Window
     {
         var q = Normalize(PlateBox.Text);
         if (q.Length < 5) { AlreadyInsideBox.Visibility = Visibility.Collapsed; return; }
-        var inside = new[] { "PARKED", "PAYMENT_PENDING", "EXITING", "ENTRY_PENDING" };
-        var match = _allVehicles.FirstOrDefault(v => inside.Contains(v.Status) && Normalize(v.PlateNumber) == q);
+        var match = _allVehicles.FirstOrDefault(v => v.Status != "EXITED" && Normalize(v.PlateNumber) == q);
         if (match is null) { AlreadyInsideBox.Visibility = Visibility.Collapsed; return; }
         AlreadyInsideBox.Visibility = Visibility.Visible;
         AlreadyInsideTitle.Text = $"{match.PlateNumber} zaten içeride";
@@ -211,9 +202,8 @@ public partial class ManualEntryDialog : Window
             MatchesList.ItemsSource = null;
             return;
         }
-        var inside = new[] { "PARKED", "PAYMENT_PENDING", "EXITING", "ENTRY_PENDING" };
         var vehicles = _allVehicles
-            .Where(v => inside.Contains(v.Status) && Normalize(v.PlateNumber).Contains(q))
+            .Where(v => v.Status != "EXITED" && Normalize(v.PlateNumber).Contains(q))
             .Take(6).ToList();
         if (vehicles.Count == 0)
         {
@@ -276,9 +266,9 @@ public partial class ManualEntryDialog : Window
         var plate = Normalize(PlateBox.Text);
         if (plate.Length < 5) { Show("Geçerli bir plaka girin"); return; }
 
-        // Kara liste — GİRİŞ: belirgin modal ("Manuel Aç / Reddet"). ÇIKIŞ: borç toplama modali aşağıda (preview sonrası).
-        var bl = await _db.IsBlacklistedAsync(plate);
-        if (_mode == Mode.Entry && bl is not null)
+        // Kara liste — GİRİŞ: belirgin modal ("Manuel Aç / Reddet").
+        var bl = _mode == Mode.Entry ? await _db.IsBlacklistedAsync(_branchCtx.CurrentBranchId ?? "", plate) : null;
+        if (bl is not null)
         {
             var bdlg = new BlacklistAlertDialog(plate, bl, isExit: false) { Owner = this };
             bdlg.ShowDialog();
@@ -340,114 +330,31 @@ public partial class ManualEntryDialog : Window
             }
             else
             {
-                // PARKED öncelikli (web ile aynı sıra) — borçlu kayıt yerine içerideki aracı işle
-                var activeLog =
-                    _allVehicles.FirstOrDefault(v => v.Status == "PARKED" && Normalize(v.PlateNumber) == plate)
-                    ?? _allVehicles.FirstOrDefault(v => (v.Status == "PAYMENT_PENDING" || v.Status == "EXITING" || v.Status == "ENTRY_PENDING") && Normalize(v.PlateNumber) == plate);
-
-                if (activeLog is null)
-                {
-                    // İçeride değil — Geriye Dönük Çıkış akışına geç
-                    var retro = new RetroactiveExitDialog(plate) { Owner = this };
-                    var ok = retro.ShowDialog();
-                    OkButton.IsEnabled = true;
-                    if (ok == true && retro.Completed)
-                    {
-                        PlateResult = plate;
-                        DialogResult = true;
-                    }
-                    return;
-                }
-
-                // Lokal pricing — tarife, abone, ücretsiz plaka hepsi LocalDb cache'inden
                 var branchId = _branchCtx.CurrentBranchId;
                 if (string.IsNullOrEmpty(branchId)) { Show("Aktif şube yok"); OkButton.IsEnabled = true; return; }
 
-                // Ödeme kapalı şube → ücret/abone/ücretsiz/POS YOK; sadece EXITED(0). Bariyer çağıran (AnprView) tarafından açılır.
-                if (!await _db.GetBranchPaymentEnabledAsync(branchId))
+                // PARKED öncelikli; içeride kayıt yoksa yalnız bariyer açılır (giriş kaydı zorunlu değil).
+                var activeLog =
+                    _allVehicles.FirstOrDefault(v => v.Status == "PARKED" && Normalize(v.PlateNumber) == plate)
+                    ?? _allVehicles.FirstOrDefault(v => v.Status != "EXITED" && Normalize(v.PlateNumber) == plate);
+
+                if (activeLog is null)
                 {
-                    var gateF = App.GetService<GateContext>();
-                    var nowF = DateTime.Now;
-                    var durF = (int)Math.Round((nowF - activeLog.EntryTime).TotalMinutes);
-                    await _db.UpdateVehicleLogStatusAsync(activeLog.Id, "EXITED",
-                        exitTime: nowF, amount: 0, duration: durF,
-                        appendNote: $"Manuel çıkış — Kapı: {gateF.DisplayName} — Ödeme kapalı şube");
-                    await _db.SavePaymentAsync(new Payment
-                    {
-                        VehicleLogId = activeLog.Id, BranchId = branchId, GateId = gateF.Id,
-                        Amount = 0, PaymentMethod = "FREE", Status = "COMPLETED", PaidAt = nowF, Synced = false,
-                    });
-                    Serilog.Log.Information("[ManualExit] ÖDEME KAPALI ŞUBE ÇIKIŞ: {p} ({id})", plate, activeLog.Id);
-                    ExitVehicleLogId = activeLog.Id;
-                    ExitAmount = 0;
-                    ExitRequiresPayment = false;
-                    ExitDurationMinutes = durF;
+                    Serilog.Log.Information("[ManualExit] {p} için içeride kayıt yok — yalnız bariyer açılacak", plate);
                     PlateResult = plate;
                     DialogResult = true;
                     return;
                 }
 
+                var gate = App.GetService<GateContext>();
                 var now = DateTime.Now;
-                var preview = await _pricing.PreviewAsync(branchId, plate, activeLog.EntryTime, now);
-
-                // Kara liste çıkışı — geçmiş borç toplama modali (web gibi). Vazgeçilirse çıkış yapılmaz.
-                decimal exitAmount = preview.Amount;
-                if (bl is not null)
-                {
-                    var debts = await _db.GetPaymentPendingDebtsForPlateAsync(branchId, plate, activeLog.Id);
-                    var bxd = new BlacklistExitDialog(plate, bl, preview.Amount, preview.DurationMinutes, activeLog.EntryTime, debts) { Owner = this };
-                    bxd.ShowDialog();
-                    if (!bxd.Proceed) { OkButton.IsEnabled = true; return; }
-                    exitAmount = bxd.TotalAmount;
-                    ExitPastDebtIds = bxd.SelectedDebtIds;
-                }
-
-                // Abone / ücretsiz plaka / 0 tutar (ve kara liste borcu yoksa) → POS gerekmez, lokal direkt çıkış
-                if (exitAmount <= 0)
-                {
-                    var gate = App.GetService<GateContext>();
-                    var noteSuffix = preview.IsSubscriber ? "Abone çıkışı"
-                        : (preview.HasFreePlate ? "Ücretsiz plaka çıkışı" : "Ücret 0");
-                    await _db.UpdateVehicleLogStatusAsync(
-                        activeLog.Id, "EXITED",
-                        exitTime: now, amount: 0, duration: preview.DurationMinutes,
-                        appendNote: $"Manuel çıkış — Kapı: {gate.DisplayName} — {noteSuffix}");
-                    await _db.SavePaymentAsync(new Payment
-                    {
-                        VehicleLogId = activeLog.Id,
-                        BranchId = branchId,
-                        GateId = gate.Id,
-                        Amount = 0,
-                        PaymentMethod = "FREE",
-                        Status = "COMPLETED",
-                        PaidAt = now,
-                        Synced = false,
-                    });
-                    Serilog.Log.Information("[ManualExit] LOKAL ÜCRETSİZ ÇIKIŞ: {p} ({id})", plate, activeLog.Id);
-
-                    ExitVehicleLogId = activeLog.Id;
-                    ExitAmount = 0;
-                    ExitRequiresPayment = false;
-                    ExitDurationMinutes = preview.DurationMinutes;
-                    PlateResult = plate;
-                    DialogResult = true;
-                    return;
-                }
-
-                // Plaka/araç seçildi + ücret var → kaydı "Ödeme Bekliyor" (PAYMENT_PENDING) statüsüne çek
-                // (exit_time YOK, araç hâlâ içeride). Ödeme tamamlanınca PaymentWaitDialog EXITED yapar;
-                // iptal/başarısızsa PAYMENT_PENDING kalır (operatör tablodan "Ödeme Al" ile sonra tahsil eder).
-                if (activeLog.Status != "PAYMENT_PENDING")
-                    await _db.UpdateVehicleLogStatusAsync(activeLog.Id, "PAYMENT_PENDING", amount: exitAmount, duration: preview.DurationMinutes);
-
-                // Tutar > 0 → PaymentWaitDialog POS akışına yönlendir.
-                // İstisna (kısmi/tam muafiyet) lokal preview'dan hazır gelir; PaymentWaitDialog "Müdahale Et" ile uygular.
+                var dur = (int)Math.Round((now - activeLog.EntryTime).TotalMinutes);
+                await _db.UpdateVehicleLogStatusAsync(activeLog.Id, "EXITED",
+                    exitTime: now, duration: dur,
+                    appendNote: gate.IsConfigured ? $"Manuel çıkış — Kapı: {gate.DisplayName}" : "Manuel çıkış");
+                Serilog.Log.Information("[ManualExit] LOKAL ÇIKIŞ: {p} ({id})", plate, activeLog.Id);
                 ExitVehicleLogId = activeLog.Id;
-                ExitAmount = exitAmount;
-                ExitRequiresPayment = true;
-                ExitDurationMinutes = preview.DurationMinutes;
-                ExitAmountsByCode = new Dictionary<string, decimal>(preview.AmountsByCode);
-                ExitExemptionTypes = new List<ExemptionTypeRef>(preview.ExemptionTypes);
+                ExitDurationMinutes = dur;
             }
             PlateResult = plate;
             DialogResult = true;

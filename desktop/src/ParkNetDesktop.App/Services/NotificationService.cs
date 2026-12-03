@@ -5,8 +5,8 @@ public enum NotificationSeverity { Info, Warning, Error }
 public record OperatorNotification(NotificationSeverity Severity, string Title, string Detail, DateTime Timestamp);
 
 /// <summary>
-/// Arka plan servisleri (ANPR, kamera, POS) ile UI arasında operatör bildirim köprüsü.
-/// Toast gösterimi için yalnızca event yayar; geçmiş tutmaz. Abone (AnprView) UI thread'e kendi marshal eder.
+/// Arka plan servisleri (ANPR, kamera) ile UI arasında operatör bildirim köprüsü.
+/// Toast gösterimi için yalnızca event yayar; geçmiş tutmaz. Dinleyici (AnprView) UI thread'e kendi marshal eder.
 /// Olay arka plan thread'inden tetiklenebilir.
 /// </summary>
 public class NotificationService

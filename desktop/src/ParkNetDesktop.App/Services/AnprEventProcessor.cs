@@ -9,8 +9,8 @@ namespace ParkNetDesktop.Services;
 /// <summary>
 /// HikvisionCallbackServer'dan gelen ANPR event'lerini lokal olarak işler.
 /// Self-sufficient mod: backend erişimi olmasa da giriş/çıkış kaydı oluşturur,
-/// bariyeri açar, çıkışlarda POS PaymentWaitDialog'unu otomatik tetikler.
-/// SyncService daha sonra backend'e push eder (gece 23:00 veya manuel).
+/// bariyeri açar. Girişte izinli plaka otomatik geçer; diğerleri (okunamayan dahil) operatör onayına düşer.
+/// Çıkışta bariyer her durumda açılır. SyncService kayıtları backend'e push eder.
 /// </summary>
 public class AnprEventProcessor
 {
@@ -18,7 +18,6 @@ public class AnprEventProcessor
     private readonly HikvisionAlertStreamClient _alertStream;
     private readonly CameraService _cameras;
     private readonly LocalDb _db;
-    private readonly PricingCalculator _pricing;
     private readonly GateContext _gate;
     private readonly BranchContext _branchCtx;
     private readonly NotificationService _notify;
@@ -38,14 +37,6 @@ public class AnprEventProcessor
     // OKUNAMADI için kısa pencere korunur: her okunamayan araç ayrı kayıt olmalı, aksi halde birbirlerini yutar.
     private static readonly TimeSpan UnreadableDedupeWindow = TimeSpan.FromSeconds(5);
 
-    // Aynı plaka için POS modalı zaten açıksa tekrar açma
-    private readonly HashSet<string> _activeExitDialogs = new();
-
-    // Geriye dönük çıkış diyalogu bekleyen/açık plakalar — tekrar tetiklemeyi önler
-    private readonly HashSet<string> _pendingRetro = new();
-    // Çıkış event'i girişten saniyeler önce gelebildiği için kısa bekleme (sonra tekrar kontrol)
-    private static readonly TimeSpan RetroGrace = TimeSpan.FromSeconds(4);
-
     // Giriş onay modalı: aynı anda yalnız BİR tane açık olsun (üst üste birikmesin).
     private readonly SemaphoreSlim _entryApprovalGate = new(1, 1);
     // Onay modalı oto-kapanış süresi (sn) — operatör karar vermezse reddet. appsettings "Anpr:EntryApprovalTimeoutSeconds", default 30.
@@ -56,7 +47,6 @@ public class AnprEventProcessor
         HikvisionAlertStreamClient alertStream,
         CameraService cameras,
         LocalDb db,
-        PricingCalculator pricing,
         GateContext gate,
         BranchContext branchCtx,
         NotificationService notify,
@@ -67,7 +57,6 @@ public class AnprEventProcessor
         _alertStream = alertStream;
         _cameras = cameras;
         _db = db;
-        _pricing = pricing;
         _gate = gate;
         _branchCtx = branchCtx;
         _notify = notify;
@@ -169,8 +158,10 @@ public class AnprEventProcessor
 
     private async Task HandleEntryAsync(string plate, CameraInfo camera, byte[]? image)
     {
+        var branchId = _branchId;
+
         // Kara liste — web gibi belirgin modal; bariyeri operatör kararına bağla.
-        var bl = await _db.IsBlacklistedAsync(plate);
+        var bl = await _db.IsBlacklistedAsync(branchId, plate);
         bool blOverride = true;
         if (bl is not null)
         {
@@ -180,7 +171,7 @@ public class AnprEventProcessor
         }
 
         // Zaten içeride mi?
-        var existing = await _db.FindParkedByPlateAsync(_branchId, plate);
+        var existing = await _db.FindParkedByPlateAsync(branchId, plate);
         if (existing is not null)
         {
             _log.LogInformation("[AnprProcessor] {p} zaten içeride, giriş atlandı", plate);
@@ -189,48 +180,37 @@ public class AnprEventProcessor
             return;
         }
 
-        // Plaka kategorisi (abone / ücretsiz plaka) — ödeme-kapalı onay kararı + bilgi modalı için.
-        var (kind, label, detail) = await _db.GetPlateInfoAsync(plate);
+        // İzinli plaka mı? (aktif şubenin izinli plaka cache'i)
+        var info = await _db.GetPlateInfoAsync(branchId, plate);
 
         // Kayıt Id'sini ŞİMDİ üret ve fotoğrafı HEMEN al. Olaya gömülü tanıma karesi varsa o kullanılır
         // (anında + araç tam karede); yoksa canlı snapshot'a düşülür. Onay modalı beklenirken arka planda tamamlanır.
         var logId = Guid.NewGuid().ToString();
         var snapshotTask = CapturePhotoAsync(camera, image, logId, "entry");
 
-        // ÖDEME KAPALI + abone DEĞİL + ücretsiz DEĞİL → otomatik açma YOK; operatör onayı iste.
+        // İzinli plaka DEĞİL → otomatik açma YOK; operatör onayı iste.
         // (Kara liste diyaloğu zaten gösterildiyse operatör kararını verdi → tekrar sorma.)
-        if (blOverride && bl is null && kind == PlateKind.None
-            && !await _db.GetBranchPaymentEnabledAsync(_branchId))
+        if (blOverride && bl is null && !info.IsFreePlate)
         {
-            // Aynı anda tek onay modalı — başka bir onay açıksa bu aracı reddet (modallar üst üste birikmesin;
-            // araç gerçekten girecekse kamera tekrar okur). Operatör karar vermezse modal {sn} sonra otomatik reddeder.
-            if (!await _entryApprovalGate.WaitAsync(0))
+            if (!await RequestEntryApprovalAsync(plate))
             {
-                _log.LogInformation("[AnprProcessor] GİRİŞ onay modalı meşgul — {p} reddedildi (üst üste açma yok)", plate);
-                _ = snapshotTask;
-                return;
-            }
-            bool approved;
-            try { approved = await ShowEntryApprovalAsync(plate, _entryApprovalTimeoutSec); }
-            finally { _entryApprovalGate.Release(); }
-
-            if (!approved)
-            {
-                _log.LogInformation("[AnprProcessor] GİRİŞ reddedildi (ödeme kapalı, abone/ücretsiz değil): {p}", plate);
+                _log.LogInformation("[AnprProcessor] GİRİŞ reddedildi (izinli plaka değil): {p}", plate);
                 _notify.Info("Giriş reddedildi", $"{plate} — operatör izin vermedi/süre doldu (bariyer açılmadı, kayıt yok)");
                 _ = snapshotTask;  // çekilmiş olabilir (sahipsiz dosya) — zararsız, kayıt yok
                 return;   // kayıt YOK, bariyer YOK
             }
-            _log.LogInformation("[AnprProcessor] GİRİŞ operatör onayı ile (ödeme kapalı): {p}", plate);
+            _log.LogInformation("[AnprProcessor] GİRİŞ operatör onayı ile: {p}", plate);
         }
 
         var now = DateTime.Now;
         var note = $"Lokal giriş — Kapı: {_gate.DisplayName} (kamera {camera.IpAddress})";
+        if (info.IsFreePlate) note += " [İzinli plaka]";
+        else if (bl is null) note += " [Operatör onayı]";
         if (bl is not null) note += blOverride ? " [KARA LİSTE — manuel açıldı]" : " [KARA LİSTE — reddedildi, bariyer açılmadı]";
         var log = new VehicleLog
         {
             Id = logId,
-            BranchId = _branchId,
+            BranchId = branchId,
             GateId = _gate.Id,
             PlateNumber = plate,
             EntryTime = now,
@@ -252,48 +232,36 @@ public class AnprEventProcessor
 
         // Bilgi modalı (3sn, otomatik kapanır) — yalnız araç gerçekten girdiyse (kara liste reddinde gösterme).
         if (blOverride)
-            VehicleInfoDialog.ShowFor(plate, isEntry: true, kind, label, detail);
+            VehicleInfoDialog.ShowFor(plate, isEntry: true, info);
     }
 
     /// <summary>
-    /// Girişte plaka okunamadı (OKUNAMADI) → yine de PARKED kaydı + giriş fotoğrafı + bariyer.
+    /// Girişte plaka okunamadı (OKUNAMADI) → operatör onayı; onaylanırsa PARKED kaydı + giriş fotoğrafı + bariyer.
     /// Operatör AnprView'da fotoğrafa bakıp plakayı düzeltir (✏ → PlateEditDialog → lokal kayıt güncellenir).
     /// Dedup YOK: her okunamayan araç ayrı kayıt (aksi halde hepsi tek "OKUNAMADI"da birikirdi).
     /// </summary>
     private async Task HandleUnreadableEntryAsync(CameraInfo camera, byte[]? image)
     {
-        var now = DateTime.Now;
+        var branchId = _branchId;
         var logId = Guid.NewGuid().ToString();
         // Fotoğrafı HEMEN çek (operatör bununla plakayı okuyup düzeltecek) — onay beklenirken arka planda tamamlanır.
         var snapshotTask = CapturePhotoAsync(camera, image, logId, "entry");
 
-        // ÖDEME KAPALI → okunamayan plaka için OTOMATİK AÇMA YOK; operatör onayı iste (tanımsız araçla aynı gate).
-        if (!await _db.GetBranchPaymentEnabledAsync(_branchId))
+        // Okunamayan plaka izinli plaka olarak tanınamaz → OTOMATİK AÇMA YOK; operatör onayı iste.
+        if (!await RequestEntryApprovalAsync("OKUNAMADI"))
         {
-            if (!await _entryApprovalGate.WaitAsync(0))
-            {
-                _log.LogInformation("[AnprProcessor] GİRİŞ onay modalı meşgul — OKUNAMADI reddedildi (üst üste açma yok)");
-                _ = snapshotTask;
-                return;
-            }
-            bool approved;
-            try { approved = await ShowEntryApprovalAsync("OKUNAMADI", _entryApprovalTimeoutSec); }
-            finally { _entryApprovalGate.Release(); }
-
-            if (!approved)
-            {
-                _log.LogInformation("[AnprProcessor] GİRİŞ (OKUNAMADI) reddedildi (ödeme kapalı) — bariyer/kayıt YOK");
-                _notify.Info("Giriş reddedildi", "Plaka okunamadı — operatör izin vermedi/süre doldu (bariyer açılmadı, kayıt yok)");
-                _ = snapshotTask;  // sahipsiz dosya — zararsız
-                return;
-            }
-            _log.LogInformation("[AnprProcessor] GİRİŞ (OKUNAMADI) operatör onayı ile (ödeme kapalı)");
+            _log.LogInformation("[AnprProcessor] GİRİŞ (OKUNAMADI) reddedildi — bariyer/kayıt YOK");
+            _notify.Info("Giriş reddedildi", "Plaka okunamadı — operatör izin vermedi/süre doldu (bariyer açılmadı, kayıt yok)");
+            _ = snapshotTask;  // sahipsiz dosya — zararsız
+            return;
         }
+        _log.LogInformation("[AnprProcessor] GİRİŞ (OKUNAMADI) operatör onayı ile");
 
+        var now = DateTime.Now;
         var log = new VehicleLog
         {
             Id = logId,
-            BranchId = _branchId,
+            BranchId = branchId,
             GateId = _gate.Id,
             PlateNumber = "OKUNAMADI",
             EntryTime = now,
@@ -315,6 +283,21 @@ public class AnprEventProcessor
             await _db.UpdateVehicleLogImagePathAsync(log.Id, entryImagePath: imagePath);
     }
 
+    /// <summary>
+    /// Giriş onay modalı — aynı anda tek modal: başka bir onay açıksa bu araç reddedilir (modallar üst üste birikmesin;
+    /// araç gerçekten girecekse kamera tekrar okur). Operatör karar vermezse modal süre sonunda otomatik reddeder.
+    /// </summary>
+    private async Task<bool> RequestEntryApprovalAsync(string plate)
+    {
+        if (!await _entryApprovalGate.WaitAsync(0))
+        {
+            _log.LogInformation("[AnprProcessor] GİRİŞ onay modalı meşgul — {p} reddedildi (üst üste açma yok)", plate);
+            return false;
+        }
+        try { return await ShowEntryApprovalAsync(plate, _entryApprovalTimeoutSec); }
+        finally { _entryApprovalGate.Release(); }
+    }
+
     /// <summary>Kara liste alarm modalini UI thread'de aç ve operatör kararını döndür (true: devam/aç, false: reddet/iptal).</summary>
     private static async Task<bool> ShowBlacklistDialogAsync(string plate, BlacklistMatch bl, bool isExit)
     {
@@ -333,7 +316,7 @@ public class AnprEventProcessor
         }).Task;
     }
 
-    /// <summary>Ödeme kapalı + abone/ücretsiz değil: giriş için operatör onayı modali (timeoutSec sonra oto-reddet).
+    /// <summary>İzinli plaka olmayan araç için giriş onayı modali (timeoutSec sonra oto-reddet).
     /// true=izin ver, false=reddet/süre doldu.</summary>
     private static async Task<bool> ShowEntryApprovalAsync(string plate, int timeoutSec)
     {
@@ -352,196 +335,19 @@ public class AnprEventProcessor
         }).Task;
     }
 
+    /// <summary>Çıkış: PARKED kayıt varsa EXITED (çıkış zamanı + süre) yapılır ve çıkış fotoğrafı alınır;
+    /// kayıt yoksa yalnız bariyer açılır (giriş kaydı zorunlu değil).</summary>
     private async Task HandleExitAsync(string plate, CameraInfo camera, byte[]? image)
     {
-        // Ödeme kapalı şube → çıkışta ücret/abone/ücretsiz/retroaktif/POS KONTROLÜ YOK; sadece bariyer.
-        if (!await _db.GetBranchPaymentEnabledAsync(_branchId))
-        {
-            await FreeModeExitAsync(plate, camera, image);
-            return;
-        }
-
-        // PARKED kaydı bul
-        var parked = await _db.FindParkedByPlateAsync(_branchId, plate);
-        if (parked is null)
-        {
-            _log.LogWarning("[AnprProcessor] ÇIKIŞ: {p} için PARKED kaydı bulunamadı (geçmişte giriş yok mu?)", plate);
-
-            // Aynı plaka için bekleyen/açık geriye dönük diyalog varsa tekrar tetikleme
-            lock (_pendingRetro)
-            {
-                if (!_pendingRetro.Add(plate)) return;
-            }
-
-            // Çıkış event'i girişten saniyeler önce gelebiliyor (kamera yön/zamanlama).
-            // Kısa bekle; bu arada giriş kaydı oluştuysa bu bir yanlış-çıkış (araç giriyor) demektir → vazgeç.
-            await Task.Delay(RetroGrace);
-            var recheck = await _db.FindParkedByPlateAsync(_branchId, plate);
-            if (recheck is not null)
-            {
-                lock (_pendingRetro) _pendingRetro.Remove(plate);
-                _log.LogInformation("[AnprProcessor] {p} için giriş bu arada oluştu — geriye dönük çıkış iptal (yanlış-çıkış)", plate);
-                return;
-            }
-
-            _notify.Warning("Çıkışta giriş kaydı yok", $"{plate} için içeride kayıt yok — geriye dönük çıkış açılıyor");
-
-            // Geriye Dönük Çıkış diyalogu (plaka dolu) — UI thread, modal
-            await Application.Current.Dispatcher.InvokeAsync(() =>
-            {
-                try
-                {
-                    var dlg = new RetroactiveExitDialog(plate) { Owner = Application.Current.MainWindow };
-                    dlg.ShowDialog();
-                }
-                catch (Exception ex)
-                {
-                    _log.LogError(ex, "[AnprProcessor] RetroactiveExitDialog açma hatası: {p}", plate);
-                }
-                finally
-                {
-                    lock (_pendingRetro) _pendingRetro.Remove(plate);
-                }
-            });
-            return;
-        }
-
-        var now = DateTime.Now;
-        var preview = await _pricing.PreviewAsync(_branchId, plate, parked.EntryTime, now);
-
-        // Kara liste çıkışı — web gibi: geçmiş borç toplama + ödeme onayı (modal). Vazgeçilirse PARKED kalır.
-        var blx = await _db.IsBlacklistedAsync(plate);
-        decimal exitAmount = preview.Amount;
-        List<string> settleDebtIds = new();
-        if (blx is not null)
-        {
-            _log.LogWarning("[AnprProcessor] KARA LİSTE çıkışı: {p} — {r}", plate, blx.Reason);
-            _notify.Error("⚠ Kara liste aracı (çıkış)", $"{plate} kara listede: {blx.Reason}");
-            var debts = await _db.GetPaymentPendingDebtsForPlateAsync(_branchId, plate, parked.Id);
-            var res = await ShowBlacklistExitDialogAsync(plate, blx, preview.Amount, preview.DurationMinutes, parked.EntryTime, debts);
-            if (!res.proceed)
-            {
-                _log.LogInformation("[AnprProcessor] {p} çıkış operatörce iptal (kara liste) — PARKED kalıyor", plate);
-                return;
-            }
-            exitAmount = res.total;
-            settleDebtIds = res.ids;
-        }
-
-        // Ücretsiz / abone (ve kara liste borcu yoksa) → direkt çıkış, POS yok
-        if (exitAmount <= 0)
-        {
-            await _db.UpdateVehicleLogStatusAsync(
-                parked.Id, "EXITED",
-                exitTime: now, amount: 0, duration: preview.DurationMinutes,
-                appendNote: $"Kapı: {_gate.DisplayName} — " + (preview.IsSubscriber ? "Abone çıkışı" : (preview.HasFreePlate ? "Ücretsiz plaka çıkışı" : "Ücret 0")));
-            await _db.SavePaymentAsync(new Payment
-            {
-                VehicleLogId = parked.Id,
-                BranchId = _branchId,
-                GateId = _gate.Id,
-                Amount = 0,
-                PaymentMethod = "FREE",
-                Status = "COMPLETED",
-                PaidAt = now,
-            });
-            // Bariyer + çıkış snapshot paralel
-            var barrierTask = _cameras.OpenBarrierAsync(camera);
-            var snapTask = CapturePhotoAsync(camera, image, parked.Id, "exit");
-            await Task.WhenAll(barrierTask, snapTask);
-            var snapPath = await snapTask;
-            if (!string.IsNullOrEmpty(snapPath))
-                await _db.UpdateVehicleLogImagePathAsync(parked.Id, exitImagePath: snapPath);
-            _log.LogInformation("[AnprProcessor] ÇIKIŞ (ücretsiz): {p}", plate);
-
-            // Bilgi modalı (3sn) — abone/ücretsiz çıkış (ücretli çıkışta POS modalı zaten gösteriyor).
-            var (kindX, labelX, detailX) = await _db.GetPlateInfoAsync(plate);
-            VehicleInfoDialog.ShowFor(plate, isEntry: false, kindX, labelX, detailX);
-            return;
-        }
-
-        // Tutar var → PaymentWaitDialog (POS auto-trigger) — UI thread
-        var dialogKey = parked.Id;
-        lock (_activeExitDialogs)
-        {
-            if (_activeExitDialogs.Contains(dialogKey))
-            {
-                _log.LogDebug("[AnprProcessor] {p} için modal zaten açık", plate);
-                return;
-            }
-            _activeExitDialogs.Add(dialogKey);
-        }
-
-        // Plaka okundu + ücret var → kaydı "Ödeme Bekliyor" (PAYMENT_PENDING) statüsüne çek (exit_time YOK, araç hâlâ içeride).
-        // Ödeme tamamlanınca PaymentWaitDialog EXITED yapar; iptal/başarısızsa PAYMENT_PENDING kalır (operatör sonra tahsil eder).
-        if (parked.Status != "PAYMENT_PENDING")
-            await _db.UpdateVehicleLogStatusAsync(parked.Id, "PAYMENT_PENDING", amount: exitAmount, duration: preview.DurationMinutes);
-
-        await Application.Current.Dispatcher.InvokeAsync(async () =>
-        {
-            try
-            {
-                var dlg = new PaymentWaitDialog(parked.Id, plate, exitAmount,
-                    new Dictionary<string, decimal>(preview.AmountsByCode),
-                    new List<ExemptionTypeRef>(preview.ExemptionTypes),
-                    preview.DurationMinutes)
-                {
-                    Owner = Application.Current.MainWindow,
-                };
-                dlg.Show(); // modal olmasın, non-blocking — operatör paralel iş yapabilsin
-                dlg.Closed += async (_, _) =>
-                {
-                    lock (_activeExitDialogs) _activeExitDialogs.Remove(dialogKey);
-
-                    if (dlg.PaymentCompleted)
-                    {
-                        // Kara liste geçmiş borçlarını kapat (varsa) — ödeme tek seferde toplandı, çift sayım yok
-                        foreach (var debtId in settleDebtIds)
-                            await SettlePastDebtAsync(debtId, parked.Id);
-
-                        // Kayıt (EXITED + Payment + final tutar/istisna) PaymentWaitDialog tarafından yapıldı.
-                        // Burada yalnızca bariyer aç + çıkış snapshot — tutarı TEKRAR yazma (clobber'ı önler).
-                        var bTask = _cameras.OpenBarrierAsync(camera);
-                        var sTask = CapturePhotoAsync(camera, image, parked.Id, "exit");
-                        await Task.WhenAll(bTask, sTask);
-                        var sPath = await sTask;
-                        if (!string.IsNullOrEmpty(sPath))
-                            await _db.UpdateVehicleLogImagePathAsync(parked.Id, exitImagePath: sPath);
-                        _log.LogInformation("[AnprProcessor] ÇIKIŞ (POS): {p} ₺{a} istisna={ex} borçKapatıldı={d}", plate, dlg.FinalAmount, dlg.AppliedExemptionCode ?? "-", settleDebtIds.Count);
-                    }
-                    else
-                    {
-                        // Operatör iptal etti veya POS başarısız — kayıt ÖDEME BEKLİYOR (PAYMENT_PENDING) kalır;
-                        // operatör tablodan "Ödeme Al" ile sonra tahsil edebilir, bariyer açılmadı.
-                        _log.LogWarning("[AnprProcessor] ÇIKIŞ iptal/başarısız: {p} (Ödeme Bekliyor kalıyor)", plate);
-                    }
-                };
-            }
-            catch (Exception ex)
-            {
-                lock (_activeExitDialogs) _activeExitDialogs.Remove(dialogKey);
-                _log.LogError(ex, "[AnprProcessor] PaymentWaitDialog açma hatası: {p}", plate);
-            }
-        });
-    }
-
-    /// <summary>Ödeme kapalı şube: çıkışta hiçbir ücret/abone/ücretsiz/retroaktif/POS kontrolü yapmadan bariyeri aç.
-    /// PARKED kayıt varsa EXITED(0) kapat; yoksa yalnız bariyer (free lot — giriş kaydı zorunlu değil).</summary>
-    private async Task FreeModeExitAsync(string plate, CameraInfo camera, byte[]? image)
-    {
-        var parked = await _db.FindParkedByPlateAsync(_branchId, plate);
+        var branchId = _branchId;
+        var parked = await _db.FindParkedByPlateAsync(branchId, plate);
         var t = DateTime.Now;
         if (parked is not null)
         {
             var dur = (int)Math.Round((t - parked.EntryTime).TotalMinutes);
             await _db.UpdateVehicleLogStatusAsync(parked.Id, "EXITED",
-                exitTime: t, amount: 0, duration: dur,
-                appendNote: $"Kapı: {_gate.DisplayName} — Çıkış (ödeme kapalı şube)");
-            await _db.SavePaymentAsync(new Payment
-            {
-                VehicleLogId = parked.Id, BranchId = _branchId, GateId = _gate.Id,
-                Amount = 0, PaymentMethod = "FREE", Status = "COMPLETED", PaidAt = t,
-            });
+                exitTime: t, duration: dur,
+                appendNote: $"Kapı: {_gate.DisplayName} — Çıkış");
             var b = _cameras.OpenBarrierAsync(camera);
             var s = CapturePhotoAsync(camera, image, parked.Id, "exit");
             await Task.WhenAll(b, s);
@@ -552,60 +358,9 @@ public class AnprEventProcessor
         {
             await _cameras.OpenBarrierAsync(camera);   // giriş kaydı yok → sadece bariyer
         }
-        _log.LogInformation("[AnprProcessor] ÇIKIŞ (ödeme kapalı şube): {p} (kayıt={k})", plate, parked is not null);
-        VehicleInfoDialog.ShowFor(plate, isEntry: false, PlateKind.None, null, null);
-    }
-
-    /// <summary>Kara liste çıkış modalini (geçmiş borç toplama) UI thread'de aç; (proceed, total, ids) döndür.</summary>
-    private async Task<(bool proceed, decimal total, List<string> ids)> ShowBlacklistExitDialogAsync(
-        string plate, BlacklistMatch bl, decimal currentAmount, int durationMinutes, DateTime entryTime, List<PastDebt> debts)
-    {
-        return await Application.Current.Dispatcher.InvokeAsync(() =>
-        {
-            try
-            {
-                var dlg = new BlacklistExitDialog(plate, bl, currentAmount, durationMinutes, entryTime, debts)
-                {
-                    Owner = Application.Current.MainWindow,
-                };
-                dlg.ShowDialog();
-                return (dlg.Proceed, dlg.TotalAmount, dlg.SelectedDebtIds);
-            }
-            catch (Exception ex)
-            {
-                _log.LogError(ex, "[AnprProcessor] BlacklistExitDialog hatası");
-                return (true, currentAmount, new List<string>()); // hata → normal tutarla devam, borç toplamadan
-            }
-        }).Task;
-    }
-
-    /// <summary>Geçmiş borcu kapat: EXITED + amount 0 + ₺0 COMPLETED payment (ödeme çıkış tutarında toplandı).</summary>
-    private async Task SettlePastDebtAsync(string debtLogId, string coveredByLogId)
-    {
-        try
-        {
-            var now = DateTime.Now;
-            await _db.UpdateVehicleLogStatusAsync(
-                debtLogId, "EXITED",
-                exitTime: now, amount: 0,
-                appendNote: $"Geçmiş borç tahsil edildi — kara liste çıkışı {coveredByLogId} ile kapatıldı");
-            await _db.SavePaymentAsync(new Payment
-            {
-                VehicleLogId = debtLogId,
-                BranchId = _branchId,
-                GateId = _gate.Id,
-                Amount = 0,
-                PaymentMethod = "FREE",
-                Status = "COMPLETED",
-                PaidAt = now,
-                Synced = false,
-            });
-            _log.LogInformation("[AnprProcessor] Geçmiş borç kapatıldı: {id} (çıkış {c})", debtLogId, coveredByLogId);
-        }
-        catch (Exception ex)
-        {
-            _log.LogError(ex, "[AnprProcessor] Geçmiş borç kapatma hatası: {id}", debtLogId);
-        }
+        _log.LogInformation("[AnprProcessor] ÇIKIŞ: {p} (kayıt={k})", plate, parked is not null);
+        var info = await _db.GetPlateInfoAsync(branchId, plate);
+        VehicleInfoDialog.ShowFor(plate, isEntry: false, info);
     }
 
     private static string Normalize(string p) =>

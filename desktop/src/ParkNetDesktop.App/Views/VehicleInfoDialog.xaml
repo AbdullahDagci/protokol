@@ -16,7 +16,7 @@
             <TextBlock x:Name="PlateText" Text="—" FontSize="46" FontWeight="Bold" FontFamily="Consolas"
                        Foreground="#f1f5f9" HorizontalAlignment="Center" Margin="0,0,0,16"/>
             <Border x:Name="BadgeBorder" CornerRadius="8" Padding="16,6" HorizontalAlignment="Center" Background="#16331f">
-                <TextBlock x:Name="BadgeText" Text="✓ ABONE" FontSize="14" FontWeight="Bold" Foreground="#22c55e"/>
+                <TextBlock x:Name="BadgeText" Text="★ İZİNLİ PLAKA" FontSize="14" FontWeight="Bold" Foreground="#22c55e"/>
             </Border>
             <TextBlock x:Name="NameText" Text="" FontSize="17" FontWeight="SemiBold"
                        Foreground="#cbd5e1" HorizontalAlignment="Center" Margin="0,12,0,0" TextAlignment="Center"/>

@@ -24,11 +24,8 @@ public partial class MainWindow : Window
     {
         ContentArea.Content = target switch
         {
-            "Subscribers"   => new SubscribersView(),
             "FreePlates"    => new FreePlatesView(),
-            "Tariffs"       => new TariffsView(),
             "Reports"       => new ReportsView(),
-            "ControlCenter" => new ControlCenterView(),
             "Blacklist"     => new BlacklistView(),
             "Anpr"          => new AnprView(),
             _               => ContentArea.Content,
