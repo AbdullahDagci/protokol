@@ -1,70 +1,105 @@
-# Canlıya Alma — Ödeme/Abonelik Kaldırma + Şube İzolasyonu Sürümü
+# Deploy
 
-Bu sürüm veritabanında **geri alınamaz** değişiklik yapar (ödeme, abonelik, tarife, e-fatura, araç yıkama, vardiya, mobil kullanıcı, SMS şablonu, operatör uyarısı ve sistem ayarı tabloları silinir). Adımları **bu sırayla** uygulayın: önce desktop, sonra backend.
+## Genel akış
 
-Canlı kurulum: IIS sitesi `C:\inetpub\wwwroot\otopark.erzurum.bel.tr`, backend pm2 `parknet-backend` (port 3000).
+```
+[Geliştirme PC'si]  düzenle → test et → git commit → git push
+        │
+        ▼
+     GitHub (AbdullahDagci/protokol)
+        │
+        ▼
+[Sunucu]  C:\Users\aractakip\Desktop\protokol\Sunucuya-Deploy.cmd  (çift tık, yönetici onayı)
+          → git pull → frontend build → DB yedeği → backend güncelle + migration → pm2 restart → sağlık kontrolü
+```
 
-## 0. Ön kontrol (salt okunur)
+- Canlı backend: `C:\inetpub\wwwroot\otopark.erzurum.bel.tr\backend` (pm2 `parknet-backend`, port 3000).
+- Site tamamen IIS/ARR → Node üzerinden sunulur. Arayüz dosyaları `backend\public` altındadır; desktop güncellemeleri `backend\public\updates` altındadır.
+- Sunucudaki repo kopyasında (`Desktop\protokol`) doğrudan düzenleme yapmayın. Betik, commitlenmemiş değişiklik görürse durur.
 
-Production veritabanında çalıştırın, sonucu not edin:
+## Rutin deploy (sunucuda)
+
+1. RDP ile sunucuya bağlanın.
+2. `C:\Users\aractakip\Desktop\protokol\Sunucuya-Deploy.cmd` dosyasına çift tıklayın ve yönetici onayını verin.
+3. Yeni bir veritabanı migration'ı varsa betik listeyi gösterir ve `EVET` yazmanızı ister. Migration'dan önce yedeği **otomatik** alır: `C:\Backups\PostgreSQL\parknet-deploy\parknet-<tarih>.dump`.
+
+Parçalı deploy için yönetici PowerShell'de repo klasöründen çalıştırın:
+
+```powershell
+.\deploy-server.ps1 -SkipBackend      # sadece arayüz
+.\deploy-server.ps1 -SkipFrontend     # sadece backend
+.\deploy-server.ps1 -SkipPull         # GitHub'dan çekmeden, mevcut koddan
+```
+
+Her çalıştırmanın kaydı `deploy-logs\` klasörüne yazılır.
+
+**Betiğin dokunmadıkları:** canlı `.env`, `logs\`, `public\updates\`, yüklenen ANPR fotoğrafları (`D:\parknet-uploads`).
+
+**Betiğin sildikleri:** canlı backend klasöründe repoda olmayan dosyalar (eski artıklar) ve `public\` altında yeni build'de olmayan eski arayüz dosyaları.
+
+**Hata olursa:** betik ne yapılacağını ekrana yazar. Kısaca:
+- Önceki sürüme dönmek için `git -C <repo> checkout <önceki-commit>` ve ardından `.\deploy-server.ps1 -SkipPull -SkipBackup`.
+- Migration uygulandıysa veritabanı yedekten döner: `pg_restore --clean --if-exists --dbname=<DATABASE_URL> <yedek.dump>`.
+
+## Desktop yeni sürüm
+
+Desktop sürümü, .NET 8 SDK + `vpk` kurulu herhangi bir PC'de çıkarılabilir (bkz. [README.md](README.md#başka-bir-pcde-geliştirme)).
+
+1. `desktop\Yeni-Surum.cmd` → sürüm numarası sorulur. Sonuç `desktop\releases\_upload\` klasöründe oluşur.
+2. `_upload` klasörünü sunucuya kopyalayın (ör. `C:\Users\aractakip\Downloads\_upload`).
+3. Sunucuda, yönetici PowerShell'de:
+   ```powershell
+   cd C:\Users\aractakip\Desktop\protokol
+   .\deploy-server.ps1 -SkipBackend -SkipFrontend -DesktopPackage C:\Users\aractakip\Downloads\_upload
+   ```
+4. Sürüm numarası `.csproj` dosyasında değişti; geliştirme PC'sinde commit + push yapın.
+
+Şube bilgisayarları açılışta güncellemeyi otomatik indirir.
+
+**Delta paketleri:** Küçük fark paketi (delta) için önceki sürümün `*-full.nupkg` dosyası, sürümü çıkaran PC'nin `desktop\releases\` klasöründe olmalı. Bu klasörü silmeyin ve sürümleri hep aynı PC'den çıkarın. Önceki full paket yoksa betik full paketi (~170 MB) de yüklemeye ekler; şube PC'leri o sürümü tam indirir. Bir sonraki sürümden itibaren yine delta çalışır.
+
+---
+
+## İlk deploy: ödeme/abonelik kaldırma + şube izolasyonu sürümü (tek seferlik)
+
+Bu sürüm veritabanında **geri alınamaz** değişiklik yapar: ödeme, abonelik, tarife, e-fatura, araç yıkama, vardiya, mobil kullanıcı, SMS şablonu, operatör uyarısı ve sistem ayarı tabloları silinir. **Sıra önemli: önce desktop, sonra backend.**
+
+### 0. Ön kontrol (salt okunur SQL)
 
 ```sql
--- Migration geçmişi var mı? (0 ise migrate deploy tüm geçmişi baştan uygulamaya çalışır → önce baseline gerekir)
+-- Migration geçmişi var mı? (son kayıt 20260811090000_add_user_username olmalı)
 SELECT count(*) AS uygulanan, max(migration_name) AS son FROM _prisma_migrations;
 
--- Şubesi olmayan ADMIN dışı kullanıcılar: migration sonrası HİÇBİR VERİYE erişemez, şube atanmalı
+-- Şubesi olmayan ADMIN dışı kullanıcılar: deploy sonrası HİÇBİR VERİYE erişemez, şube atanmalı
 SELECT email, role FROM users WHERE role <> 'ADMIN' AND "branchId" IS NULL AND "isActive";
 
--- Kapanacak hesaplar (VEZNE / YIKAMA / MUHASEBE → OPERATOR + pasif)
+-- Kapanacak hesaplar (VEZNE / YIKAMA / MUHASEBE → pasif OPERATOR)
 SELECT email, role FROM users WHERE role::text IN ('VEZNE','YIKAMA','MUHASEBE');
 
--- Şubesiz (global) izinli plakalar: desktop'lara artık gönderilmez, ADMIN bir şubeye atamalı
+-- Şubesiz (global) izinli plakalar: desktop'lara artık gönderilmez, bir şubeye atanmalı
 SELECT count(*) FROM free_plates WHERE "branchId" IS NULL AND "isActive";
 ```
 
-`_prisma_migrations` boşsa veya son kayıt `20260811090000_add_user_username` değilse **durun**: eksik migration'ları `npx prisma migrate resolve --applied <ad>` ile işaretlemek gerekir.
+`_prisma_migrations` boşsa veya son kayıt farklıysa **durun**. Eksik migration'ları `npx prisma migrate resolve --applied <ad>` ile işaretlemek gerekir.
 
-## 1. Önce desktop (backend'den ÖNCE)
+### 1. Önce desktop
 
-`desktop\Yeni-Surum.cmd` ile yeni sürüm üretip `_upload` içeriğini sunucudaki `/updates/` klasörüne kopyalayın. Şube bilgisayarları açılışta otomatik güncellenir. Yeni desktop mevcut (eski) backend ile de çalışır.
+Yukarıdaki "Desktop yeni sürüm" adımlarıyla yeni sürümü yayınlayın. Yeni desktop mevcut (eski) backend ile de çalışır.
 
-**Tüm şube bilgisayarları yeni sürüme geçmeden backend'i güncellemeyin:** yeni backend'de eski desktop'ların kullandığı abone/tarife sync uçları yoktur; eski sürüm bu durumda izinli plaka listesini yenileyemez.
+**Tüm şube bilgisayarları yeni sürüme geçmeden backend'i güncellemeyin.** Yeni backend'de eski desktop'ların kullandığı abone/tarife sync uçları yoktur; eski sürüm bu durumda izinli plaka listesini yenileyemez.
 
-## 2. Yedek
+### 2. Backend + arayüz
 
-```powershell
-& "C:\Program Files\PostgreSQL\18\bin\pg_dump.exe" -Fc -f D:\yedek\parknet-oncesi.dump "<DATABASE_URL>"
-```
+`Sunucuya-Deploy.cmd` dosyasını çalıştırın. Betik `20261203120000_remove_payment_add_user_branches` migration'ını gösterip onay isteyecek. Migration şunları yapar:
+- Mevcut `users.branchId` atamalarını `user_branches` tablosuna taşır.
+- VEZNE/YIKAMA/MUHASEBE hesaplarını pasif OPERATOR yapar.
+- `PAYMENT_PENDING` durumundaki araçları `PARKED` yapar.
+- Ödeme kategorili sistem loglarını siler.
+- Ödeme/tarife/e-fatura tablolarını ve kolonlarını kaldırır.
 
-## 3. Backend
+### 3. Sonrası
 
-```powershell
-pm2 stop parknet-backend
-# Repo'daki backend/src, backend/prisma, backend/package.json, backend/package-lock.json → canlı backend klasörüne kopyalanır
-# (canlıdaki .env, logs, uploads, public klasörlerine DOKUNULMAZ)
-cd C:\inetpub\wwwroot\otopark.erzurum.bel.tr\backend
-npm ci --omit=dev
-npx prisma generate
-npx prisma migrate deploy        # 20261203120000_remove_payment_add_user_branches
-pm2 start parknet-backend
-```
-
-Migration şunları yapar: mevcut `users.branchId` atamalarını `user_branches`'a taşır, VEZNE/YIKAMA/MUHASEBE hesaplarını pasif OPERATOR yapar, `PAYMENT_PENDING` araçları `PARKED` yapar, ödeme kategorili sistem loglarını siler, ardından ödeme/tarife/e-fatura tablolarını ve kolonlarını kaldırır. Geçici bir test veritabanında örnek veriyle denenmiştir.
-
-`.env` içinde artık kullanılmayan ödeme sağlayıcı / e-fatura değişkenleri ve `ENABLE_ALERT_STREAM` silinebilir (`.env.example` ile karşılaştırın).
-
-## 4. Frontend
-
-```powershell
-cd <repo>\frontend
-npm ci
-npm run build
-# dist\* → C:\inetpub\wwwroot\otopark.erzurum.bel.tr\backend\public  ve  IIS site köküne (index.html, assets\, web.config, gizlilik-ve-guvenlik-politikasi.html)
-```
-
-IIS kökünde ve `backend\public` altında kalan eski sayfalar silinmeli: `mesafeli-satis-sozlesmesi.html`, `iptal-ve-iade.html`, `odeme-bilgilendirme.html`, eski `assets\*` dosyaları.
-
-## 5. Sonrası
-
-- Kullanıcılar ekranından ADMIN dışındaki her kullanıcıya şube atayın (0. adımdaki listedeki hesaplar).
+- Kullanıcılar ekranından ADMIN dışındaki her kullanıcıya şube atayın (0. adımdaki liste).
 - İzinli Plakalar ekranında "Şube atanmamış" görünen kayıtları bir şubeye atayın.
+- `backend\.env` içinde artık kullanılmayan ödeme sağlayıcı / e-fatura değişkenleri ve `ENABLE_ALERT_STREAM` silinebilir (`.env.example` ile karşılaştırın).
+- IIS site kökündeki (`C:\inetpub\wwwroot\otopark.erzurum.bel.tr`) eski kopyalar kullanılmıyor ve silinebilir: `index.html`, `assets\`, `frontend\`, `docs\`, `earsivsablon.xml`, `mesafeli-satis-sozlesmesi.html`, `iptal-ve-iade.html`, `odeme-bilgilendirme.html`. Site `backend\public`'ten sunulur.

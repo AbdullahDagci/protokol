@@ -49,3 +49,6 @@ backend/prisma/migrations/dev.db
 *.sql
 # Prisma migration'ları repoda olmalı
 !backend/prisma/migrations/**/migration.sql
+
+# Deploy betiği kayıtları (sunucuda)
+deploy-logs/

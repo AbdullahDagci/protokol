@@ -24,22 +24,53 @@ Erzurum Büyükşehir Belediyesi otoparklarında **yalnızca kurum ve şirketler
 - Her izinli plaka bir şubeye aittir (global kayıt yoktur). Aynı plaka farklı şubelere ayrı ayrı tanımlanabilir.
 - Kurum / şirket listesi tüm şubelerin ortak referans verisidir; yalnızca ADMIN değiştirebilir.
 
-## Geliştirme
+## Başka bir PC'de geliştirme
+
+### Gerekenler
+
+| Ne için | Araç |
+|---|---|
+| Hepsi | Git + GitHub'da bu (private) repoya erişim |
+| Backend / arayüz | Node.js 20+ ve yerel PostgreSQL (Redis opsiyonel; yoksa uyarı loglar, çalışır) |
+| Desktop | .NET 8 SDK; sürüm çıkarmak için ayrıca `dotnet tool install -g vpk --version 1.2.0` |
+
+### Repoda olmayan (gizli) dosyalar
+
+Bu dosyaları elle oluşturun. Gerçek değerleri sunucudaki repo kopyasından güvenli bir yolla alın (e-posta/mesajla göndermeyin):
+
+- **`backend/.env`**: `backend/.env.example`'dan kopyalayın. Yerelde kendi veritabanınızı kullanın, canlı DB adresini **koymayın**.
+- **`desktop/src/ParkNetDesktop.App/appsettings.json`**: `appsettings.example.json`'dan kopyalayın.
+  - Yalnız yerelde denemek için şablon değerleri yeter.
+  - **Sürüm çıkarmak için** sunucudaki `C:\Users\aractakip\Desktop\protokol\desktop\src\ParkNetDesktop.App\appsettings.json` dosyasının aynısı gerekir; içinde gerçek `Cloud:SyncApiKey` var. `release.ps1` bu anahtar yoksa durur.
+
+### Çalıştırma
 
 ```bash
-# backend
+git clone https://github.com/AbdullahDagci/protokol.git
+cd protokol
+
+# backend  (http://localhost:3000)
 cd backend
-cp .env.example .env        # DATABASE_URL, JWT_SECRET, SYNC_API_KEY, CAMERA_ENCRYPTION_KEY
+cp .env.example .env        # DATABASE_URL, JWT_SECRET, SYNC_API_KEY, CAMERA_ENCRYPTION_KEY doldurun
 npm ci
-npx prisma migrate deploy
+npx prisma migrate deploy   # yerel boş veritabanına şemayı kurar
+npm run seed                # (opsiyonel) demo veri — veritabanını SİLER, sadece yerelde
 npm run dev
 
-# frontend
-cd frontend
+# arayüz  (http://localhost:5173, /api isteklerini backend'e yönlendirir)
+cd ../frontend
 npm ci
-npm run dev                 # VITE_API_URL varsayılanı /api
+npm run dev
+
+# desktop
+cd ../desktop
+dotnet build ParkNetDesktop.sln
 ```
 
-Desktop için: `desktop/README.md`. Gerçek ayarlar `appsettings.json` içindedir ve repoya **girmez**; şablon `desktop/src/ParkNetDesktop.App/appsettings.example.json`.
+### Değişiklik → canlı
 
-Yeni sürüm kurulum adımları: [DEPLOY.md](DEPLOY.md).
+1. Değişikliği yapın, yerelde deneyin.
+2. Veritabanı şeması değiştiyse `backend` klasöründe `npx prisma migrate dev --name <aciklama>` çalıştırın; oluşan migration klasörünü commit'e dahil edin.
+3. `git commit` + `git push`.
+4. Sunucuda `Sunucuya-Deploy.cmd` (ayrıntılar: [DEPLOY.md](DEPLOY.md)).
+5. Desktop değiştiyse `desktop\Yeni-Surum.cmd` ile sürüm çıkarıp sunucuya yükleyin (ayrıntılar: [DEPLOY.md](DEPLOY.md#desktop-yeni-sürüm)).

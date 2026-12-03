@@ -1,19 +1,40 @@
 # ParkNet Desktop - yeni surum uret (bump + publish + vpk pack + delta)
-# Kullanim:  .\release.ps1 0.1.22    (veya cift tik: Yeni-Surum.cmd -> surumu sorar)
-# Sonuc:     releases\         -> yeni full+delta nupkg, releases.win.json, versiyonlu Setup.exe
-#            releases\_upload\ -> sunucuya (/updates/) RDP ile kopyalanacak dosyalar
+# Kullanim:  .\release.ps1 0.1.60    (veya cift tik: Yeni-Surum.cmd -> surumu sorar)
+# Sonuc:     releases\         -> yeni full(+delta) nupkg, releases.win.json, versiyonlu Setup.exe
+#            releases\_upload\ -> sunucuya yuklenecek dosyalar
 #
-# ON KOSUL (tek sefer):  dotnet tool install -g vpk --version 1.2.0
-# DELTA icin: 'releases\' klasorunu SILME - onceki *-full.nupkg orada olmali.
+# ON KOSUL (tek sefer):
+#   - .NET 8 SDK  ve  vpk:  dotnet tool install -g vpk --version 1.2.0
+#   - src\ParkNetDesktop.App\appsettings.json  (GERCEK ayarlar; repoda YOKTUR - sunucudaki repo kopyasindan
+#     guvenli bir yolla alin. Sablon: appsettings.example.json)
+#
+# DELTA: 'releases\' klasorunu SILMEYIN - onceki surumun *-full.nupkg dosyasi orada olmali.
+#        Yoksa (ornegin baska bir PC'de ilk kez surum cikariliyorsa) delta uretilemez; bu durumda
+#        full paket de _upload'a konur ve sube PC'leri guncellemeyi full olarak indirir.
+#
+# SUNUCUYA YUKLEME: _upload klasorunu sunucuya kopyalayin, sunucuda (yonetici):
+#        .\deploy-server.ps1 -SkipBackend -SkipFrontend -DesktopPackage <_upload klasoru>
+# SONRA: csproj'daki surum degisti -> git commit + push yapin.
 
 param([string]$Version)
 
 $ErrorActionPreference = "Stop"
 $root        = $PSScriptRoot
 $csproj      = Join-Path $root "src\ParkNetDesktop.App\ParkNetDesktop.App.csproj"
+$appsettings = Join-Path $root "src\ParkNetDesktop.App\appsettings.json"
 $publishDir  = Join-Path $root "publish\app"
 $releasesDir = Join-Path $root "releases"
 $icon        = Join-Path $root "src\ParkNetDesktop.App\parknet.ico"
+
+# Gercek ayar dosyasi kontrolu - yoksa/sablon degerdeyse paket sube PC'lerinde sunucuya baglanamaz
+if (-not (Test-Path $appsettings)) {
+    throw "appsettings.json yok: $appsettings`nappsettings.example.json'dan kopyalayip gercek degerleri girin (sunucudaki repo kopyasinda mevcut)."
+}
+$cfg = Get-Content $appsettings -Raw -Encoding UTF8 | ConvertFrom-Json
+$syncKey = "$($cfg.Cloud.SyncApiKey)"
+if ($syncKey.Length -lt 20 -or $syncKey -match '\s|SYNC_API_KEY') {
+    throw "appsettings.json icindeki Cloud:SyncApiKey gercek deger degil (backend .env SYNC_API_KEY ile ayni olmali)."
+}
 
 # Surum verilmediyse (cift tik): mevcut surumden sonraki patch onerilir, sorulur.
 if (-not $Version) {
@@ -24,7 +45,7 @@ if (-not $Version) {
     $Version = if ([string]::IsNullOrWhiteSpace($inp)) { $suggest } else { $inp.Trim() }
 }
 if ($Version -notmatch '^\d+\.\d+\.\d+$') {
-    Write-Host "Gecersiz surum: $Version  (ornek: 0.1.22)" -ForegroundColor Red
+    Write-Host "Gecersiz surum: $Version  (ornek: 0.1.60)" -ForegroundColor Red
     exit 1
 }
 
@@ -45,9 +66,9 @@ if (Test-Path $objDir) { Remove-Item $objDir -Recurse -Force }   # temiz restore
 dotnet publish $csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o $publishDir
 if ($LASTEXITCODE -ne 0) { throw "Publish basarisiz" }
 
-$prevFulls = Get-ChildItem $releasesDir -Filter "*-full.nupkg" -ErrorAction SilentlyContinue
+$prevFulls = @(Get-ChildItem $releasesDir -Filter "*-full.nupkg" -ErrorAction SilentlyContinue)
 if (-not $prevFulls) {
-    Write-Host "!! releases klasoru bos - bu surum icin DELTA uretilemez (sadece full). Onceki full nupkg gerekli." -ForegroundColor Yellow
+    Write-Host "!! releases klasorunde onceki full paket yok - DELTA uretilemez. Full paket de yuklemeye eklenecek." -ForegroundColor Yellow
 }
 
 Write-Host "==> vpk pack $Version..." -ForegroundColor Cyan
@@ -56,22 +77,25 @@ if ($LASTEXITCODE -ne 0) { throw "vpk pack basarisiz" }
 
 Copy-Item (Join-Path $releasesDir "ParkNetDesktop-win-Setup.exe") (Join-Path $releasesDir "ParkNetDesktop-$Version-Setup.exe") -Force
 
-# Yuklenecek dosyalari temiz klasore stage'le (RDP ile tek seferde kopyalamak icin)
+# Yuklenecek dosyalari temiz klasore stage'le
 $uploadDir = Join-Path $releasesDir "_upload"
 if (Test-Path $uploadDir) { Remove-Item $uploadDir -Recurse -Force }
 New-Item -ItemType Directory -Path $uploadDir | Out-Null
-# Feed dosyalari + TUM delta'lar (tam zincir). Full (169MB) YUKLENMEZ:
-# Velopack, client'in kurulu surumunden hedefe kadar ardisik delta'lari indirip full'u YERELDE
-# yeniden kurar (full indirmesine gerek yok). Tek sart: zincirde BOSLUK olmamasi - bir ara delta
-# eksikse Velopack full'e duser ve 404 alir. Bu yuzden her release'te TUM delta'lar stage'lenir
-# (her biri ~birkac MB; toplam yine de tek full'den cok kucuk).
-# Yeni PC ilk kurulumu: Setup.exe (asagida) - nupkg full sunucuda gerekmez.
+# Feed dosyalari + TUM delta'lar (tam zincir). Velopack, istemcinin kurulu surumunden hedefe kadar
+# ardisik delta'lari indirip full'u YERELDE kurar. Zincirde bosluk varsa (onceki full yoktu, ara delta eksik)
+# istemci full pakete duser - bu durumda full paket de yuklenir.
 foreach ($f in @("releases.win.json", "assets.win.json", "RELEASES")) {
     $src = Join-Path $releasesDir $f
     if (Test-Path $src) { Copy-Item $src $uploadDir -Force }
 }
 Get-ChildItem $releasesDir -Filter "*-delta.nupkg" | Copy-Item -Destination $uploadDir -Force
-# Ilk kurulum installer'ini da ayni klasore koy (yeni PC'ye kurmak / elde tutmak icin)
+$newFull = Join-Path $releasesDir "ParkNetDesktop-$Version-full.nupkg"
+$fullIncluded = $false
+if (-not $prevFulls -and (Test-Path $newFull)) {
+    Copy-Item $newFull $uploadDir -Force
+    $fullIncluded = $true
+}
+# Ilk kurulum installer'i (yeni PC'ye kurmak / elde tutmak icin)
 $setup = Join-Path $releasesDir "ParkNetDesktop-$Version-Setup.exe"
 if (Test-Path $setup) { Copy-Item $setup $uploadDir -Force }
 
@@ -82,16 +106,17 @@ Write-Host ""
 Write-Host "==================== TAMAM: $Version ====================" -ForegroundColor Green
 Write-Host "Yuklenecek dosyalar hazir ($stagedMB MB):" -ForegroundColor Green
 $staged | ForEach-Object { Write-Host ("   - " + $_.Name) }
+if ($fullIncluded) {
+    Write-Host "   (onceki surumun full paketi olmadigi icin full paket de eklendi - istemciler full indirecek)" -ForegroundColor Yellow
+}
 Write-Host ""
-Write-Host "OTO-GUNCELLEME (mevcut kurulumlar):" -ForegroundColor Cyan
-Write-Host "  _upload\ icindeki HER SEYI sunucuda /updates/ icine kopyala (uzerine yaz):"
-Write-Host "    releases.win.json, assets.win.json, RELEASES + TUM *-delta.nupkg (zincir tam olmali)"
-Write-Host "    (169MB full YUKLENMEZ - Velopack delta'lari zincirleyip full'u yerelde kurar)"
+Write-Host "SUNUCUYA YUKLEME:" -ForegroundColor Cyan
+Write-Host "  1) Bu klasoru sunucuya kopyalayin:  $uploadDir"
+Write-Host "  2) Sunucuda (yonetici PowerShell, repo klasorunde):"
+Write-Host "       .\deploy-server.ps1 -SkipBackend -SkipFrontend -DesktopPackage <kopyaladiginiz klasor>"
 Write-Host ""
-Write-Host "ILK KURULUM (yeni PC):" -ForegroundColor Cyan
-Write-Host "  ParkNetDesktop-$Version-Setup.exe  (ayni klasorde, cift tikla kur)"
-Write-Host ""
-Write-Host "Klasor:  $uploadDir"
+Write-Host "UNUTMAYIN: csproj surumu $Version oldu -> git commit + push" -ForegroundColor Yellow
+Write-Host "ILK KURULUM (yeni sube PC): ParkNetDesktop-$Version-Setup.exe"
 Write-Host "========================================================="
 
 Start-Process explorer.exe $uploadDir
