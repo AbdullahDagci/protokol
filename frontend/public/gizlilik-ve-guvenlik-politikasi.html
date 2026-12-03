@@ -115,7 +115,7 @@
   <div class="subtitle">ParkNet Otopark Yönetim Sistemi - Erzurum Büyükşehir Belediyesi / ERTANSA</div>
 </div>
 
-<p>Bu gizlilik ve güvenlik politikası, ParkNet Otopark Yönetim Sistemi'ni kullanan ziyaretçi ve abonelerimizin kişisel verilerinin korunması ve güvenliğine ilişkin uygulamalarımızı açıklamaktadır.</p>
+<p>Bu gizlilik ve güvenlik politikası, ParkNet Otopark Geçiş Sistemi'ni kullanan kullanıcılarımızın ve geçiş izni tanımlanan araç sahiplerinin kişisel verilerinin korunması ve güvenliğine ilişkin uygulamalarımızı açıklamaktadır.</p>
 
 <h2>1. Veri Sorumlusu</h2>
 <p>Kişisel verilerinizin işlenmesinden sorumlu kuruluş:</p>
@@ -135,58 +135,39 @@
     <th>Saklama Süresi</th>
   </tr>
   <tr>
-    <td>Ad / Soyad</td>
-    <td>Abone kimlik tespiti</td>
-    <td>Abonelik süresince + 1 yıl</td>
-  </tr>
-  <tr>
-    <td>Telefon Numarası</td>
-    <td>İletişim ve bildirim</td>
-    <td>Abonelik süresince + 1 yıl</td>
-  </tr>
-  <tr>
-    <td>E-posta Adresi</td>
-    <td>Bildirim ve iletişim</td>
-    <td>Abonelik süresince + 1 yıl</td>
+    <td>Ad / Soyad, Kurum / Şirket</td>
+    <td>Geçiş izni tanımlanan araç sahibinin tespiti</td>
+    <td>Geçiş izni süresince + 1 yıl</td>
   </tr>
   <tr>
     <td>Araç Plakası</td>
-    <td>Otopark giriş/çıkış eşleştirme</td>
-    <td>İşlem süresince</td>
+    <td>Geçiş izni kontrolü ve giriş/çıkış kaydı</td>
+    <td>Geçiş izni süresince + 1 yıl</td>
+  </tr>
+  <tr>
+    <td>Giriş/Çıkış Fotoğrafı</td>
+    <td>Plaka doğrulama</td>
+    <td>30 gün</td>
+  </tr>
+  <tr>
+    <td>Sistem Kullanıcısı Ad, E-posta, Telefon</td>
+    <td>Oturum açma ve yetkilendirme</td>
+    <td>Hesap süresince</td>
   </tr>
 </table>
 
-<h2>3. Ödeme Güvenliği</h2>
-
-<h3>3.1 Kart Bilgisi Güvenliği</h3>
-<p>ParkNet sistemi, ödeme kartı bilgilerini (kart numarası, son kullanma tarihi, CVV/CVC) <strong>hiçbir aşamada almaz, işlemez, saklamaz ve iletmez.</strong></p>
-
-<p>Tüm ödeme işlemleri, <strong>Halkbankası 3D Secure ortak ödeme sayfası</strong> üzerinden gerçekleştirilmektedir. Kart bilgileri yalnızca bankanın güvenli sayfasında girilir ve ParkNet altyapısına hiçbir şekilde temas etmez.</p>
-
-<h3>3.2 Ödeme Süreci</h3>
-<ol>
-  <li>Kullanıcı, ParkNet üzerinden ödeme talebinde bulunur.</li>
-  <li>Sistem, kullanıcıyı Halkbankası'nın güvenli 3D Secure ödeme sayfasına yönlendirir.</li>
-  <li>Kullanıcı, kart bilgilerini yalnızca banka sayfasında girer.</li>
-  <li>3D Secure doğrulaması yapılır.</li>
-  <li>Banka, işlem sonucunu ParkNet'e bildirir.</li>
-  <li>ParkNet yalnızca işlem referans numarası ve ödeme durumu bilgisini kaydeder.</li>
-</ol>
-
-<p>Bu yöntem, PCI-DSS (Payment Card Industry Data Security Standard) kapsamında <strong>SAQ A</strong> kategorisine uygundur.</p>
-
-<h2>4. Veri Güvenliği Önlemleri</h2>
+<h2>3. Veri Güvenliği Önlemleri</h2>
 <ul>
   <li><strong>SSL/TLS Şifreleme:</strong> Tüm iletişim HTTPS protokolü üzerinden şifreli olarak gerçekleştirilir.</li>
   <li><strong>Kimlik Doğrulama:</strong> JWT tabanlı güvenli kimlik doğrulama sistemi kullanılmaktadır.</li>
   <li><strong>Parola Güvenliği:</strong> Kullanıcı parolaları bcrypt algoritmasıyla hashlenerek saklanır.</li>
-  <li><strong>Rol Tabanlı Yetkilendirme:</strong> Verilere erişim, kullanıcı rollerine göre sınırlandırılmıştır.</li>
+  <li><strong>Rol ve Şube Bazlı Yetkilendirme:</strong> Verilere erişim kullanıcı rollerine göre sınırlandırılmıştır; kullanıcılar yalnızca kendilerine atanmış şubelerin verilerine erişebilir.</li>
   <li><strong>SQL Injection Koruması:</strong> Veritabanı işlemleri ORM üzerinden parametrize sorgularla yapılmaktadır.</li>
   <li><strong>Rate Limiting:</strong> API istekleri sınırlandırılarak brute-force saldırıları engellenmektedir.</li>
   <li><strong>HTTP Güvenlik Başlıkları:</strong> Helmet.js ile güvenlik başlıkları uygulanmaktadır.</li>
 </ul>
 
-<h2>5. KVKK Kapsamında Haklarınız</h2>
+<h2>4. KVKK Kapsamında Haklarınız</h2>
 <p>6698 sayılı Kişisel Verilerin Korunması Kanunu kapsamında aşağıdaki haklara sahipsiniz:</p>
 <ul>
   <li>Kişisel verilerinizin işlenip işlenmediğini öğrenme</li>
@@ -197,24 +178,22 @@
   <li>Kanun'un 7. maddesindeki şartlar çerçevesinde silinmesini veya yok edilmesini isteme</li>
 </ul>
 
-<h2>6. Çerezler (Cookies)</h2>
+<h2>5. Çerezler (Cookies)</h2>
 <p>ParkNet sistemi, oturum yönetimi için gerekli teknik çerezler kullanmaktadır. Bu çerezler, sistemin düzgün çalışması için zorunludur ve kişisel veri içermez.</p>
 
-<h2>7. Üçüncü Taraf Paylaşımı</h2>
-<p>Kişisel verileriniz, yasal zorunluluklar dışında üçüncü taraflarla paylaşılmamaktadır. Ödeme işlemlerinde yalnızca Halkbankası ile işlem referans bilgisi paylaşılmaktadır.</p>
+<h2>6. Üçüncü Taraf Paylaşımı</h2>
+<p>Kişisel verileriniz, yasal zorunluluklar dışında üçüncü taraflarla paylaşılmamaktadır.</p>
 
-<h2>8. İletişim</h2>
+<h2>7. İletişim</h2>
 <p>Gizlilik ve güvenlik politikası hakkında sorularınız için:</p>
 <ul>
   <li><strong>Kurum:</strong> Erzurum Büyükşehir Belediyesi - ERTANSA</li>
   <li><strong>Web:</strong> ertansa.com.tr</li>
 </ul>
 
-<p><em>Son güncelleme: Nisan 2026</em></p>
+<p><em>Son güncelleme: Aralık 2026</em></p>
 
 <div class="nav-links">
-  <a href="/mesafeli-satis-sozlesmesi.html">Mesafeli Satış Sözleşmesi</a>
-  <a href="/iptal-ve-iade.html">İptal ve İade Şartları</a>
   <a href="/gizlilik-ve-guvenlik-politikasi.html">Gizlilik Politikası</a>
 </div>
 

@@ -5,10 +5,11 @@ import { useNotification } from '../hooks/useNotification';
 import DataTable from '../components/DataTable';
 import SearchableSelect from '../components/SearchableSelect';
 
-const ROLE_LABELS = { ADMIN: 'Admin', MANAGER: 'Yönetici', OPERATOR: 'Operatör', VEZNE: 'Vezne', YIKAMA: 'Yıkama', MUHASEBE: 'Muhasebe' };
-const ROLE_COLORS = { ADMIN: '#a78bfa', MANAGER: '#22d3ee', OPERATOR: '#34d399', VEZNE: '#f59e0b', YIKAMA: '#06b6d4', MUHASEBE: '#fb7185' };
+const ROLE_LABELS = { ADMIN: 'Admin', MANAGER: 'Yönetici', OPERATOR: 'Operatör' };
+const ROLE_COLORS = { ADMIN: '#a78bfa', MANAGER: '#22d3ee', OPERATOR: '#34d399' };
 
-const emptyForm = { email: '', username: '', password: '', name: '', role: 'OPERATOR', branchId: '', gateId: '', phone: '' };
+// branchIds: kullanıcının işlem yapabileceği şubeler (veri izolasyonu). Admin tüm şubelere erişir.
+const emptyForm = { email: '', username: '', password: '', name: '', role: 'OPERATOR', branchIds: [], gateId: '', phone: '' };
 
 export default function UsersPage() {
   const [users, setUsers] = useState([]);
@@ -31,15 +32,23 @@ export default function UsersPage() {
     finally { setLoading(false); }
   };
 
-  const filtered = users.filter((u) => !filterBranch || u.branchId === filterBranch);
+  const filtered = users.filter((u) => !filterBranch || (u.branchIds || []).includes(filterBranch));
 
   const openCreate = () => { setEditingUser(null); setForm(emptyForm); setShowModal(true); };
-  const openEdit = (user) => { setEditingUser(user); setForm({ email: user.email, username: user.username || '', password: '', name: user.name, role: user.role, branchId: user.branchId || '', gateId: user.gateId || '', phone: user.phone || '' }); setShowModal(true); };
+  const openEdit = (user) => { setEditingUser(user); setForm({ email: user.email, username: user.username || '', password: '', name: user.name, role: user.role, branchIds: user.branchIds || [], gateId: user.gateId || '', phone: user.phone || '' }); setShowModal(true); };
+
+  const toggleBranch = (id) => setForm((f) => {
+    const branchIds = f.branchIds.includes(id) ? f.branchIds.filter((x) => x !== id) : [...f.branchIds, id];
+    // Seçili kapı artık atanmış şubelerden birine ait değilse temizle
+    const gate = gates.find((g) => g.id === f.gateId);
+    return { ...f, branchIds, gateId: gate && !branchIds.includes(gate.branchId) ? '' : f.gateId };
+  });
 
   const handleSave = async () => {
     try {
+      if (form.role !== 'ADMIN' && form.branchIds.length === 0) return notify.error('Admin dışındaki kullanıcılara en az bir şube atanmalı');
       if (editingUser) {
-        const data = { name: form.name, email: form.email, username: form.username || null, role: form.role, branchId: form.branchId || null, gateId: form.gateId || null, phone: form.phone || null };
+        const data = { name: form.name, email: form.email, username: form.username || null, role: form.role, branchIds: form.branchIds, gateId: form.gateId || null, phone: form.phone || null };
         if (form.password) data.password = form.password;
         await api.updateUser(editingUser.id, data);
       } else {
@@ -74,7 +83,9 @@ export default function UsersPage() {
         {ROLE_LABELS[v] || v}
       </span>
     )},
-    { key: 'branchName', label: 'Şube', render: (_, row) => row.branch?.name || '-' },
+    { key: 'branchName', label: 'Şubeler', render: (_, row) => row.role === 'ADMIN'
+      ? <span style={{ color: 'var(--accent-cyan)', fontWeight: 500 }}>Tüm Şubeler</span>
+      : (row.branches?.length ? row.branches.map((b) => b.name).join(', ') : <span style={{ color: 'var(--accent-red)', fontWeight: 600 }} title="Bu kullanıcı hiçbir veriye erişemez">Şube atanmamış</span>) },
     { key: 'gateName', label: 'Kapı', render: (_, row) => row.gate?.name || '-' },
     { key: 'isActive', label: 'Durum', render: (v, row) => (
       <span className={`status-badge status-${v ? 'active' : 'expired'}`} style={{ cursor: 'pointer' }} onClick={() => handleToggleActive(row)} title={v ? 'Deaktif etmek için tıkla' : 'Aktif etmek için tıkla'}>
@@ -137,29 +148,37 @@ export default function UsersPage() {
                     <option value="OPERATOR">Operatör</option>
                     <option value="MANAGER">Yönetici</option>
                     <option value="ADMIN">Admin</option>
-                    <option value="VEZNE">Vezne</option>
-                    <option value="YIKAMA">Yıkama</option>
-                    <option value="MUHASEBE">Muhasebe</option>
                   </select>
                 </div>
               </div>
+              <div className="form-group">
+                <label>
+                  Atanmış Şubeler{' '}
+                  <span style={{ color: 'var(--text-muted)', fontSize: 11, fontWeight: 400 }}>
+                    {form.role === 'ADMIN' ? '(admin tüm şubelere erişir)' : '(kullanıcı yalnız seçili şubelerde işlem yapabilir)'}
+                  </span>
+                </label>
+                {form.role === 'ADMIN' ? (
+                  <div style={{ fontSize: 12, color: 'var(--accent-cyan)', padding: '6px 0' }}>Tüm Şubeler</div>
+                ) : (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, maxHeight: 160, overflowY: 'auto', padding: 8, border: '1px solid var(--border)', borderRadius: 8 }}>
+                    {branches.map((b) => (
+                      <label key={b.id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '4px 10px', borderRadius: 14, cursor: 'pointer', border: `1px solid ${form.branchIds.includes(b.id) ? 'var(--accent-cyan)' : 'var(--border)'}`, background: form.branchIds.includes(b.id) ? 'rgba(14,165,233,0.12)' : 'transparent' }}>
+                        <input type="checkbox" checked={form.branchIds.includes(b.id)} onChange={() => toggleBranch(b.id)} />
+                        {b.name}
+                      </label>
+                    ))}
+                    {branches.length === 0 && <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Tanımlı şube yok</span>}
+                  </div>
+                )}
+              </div>
               <div className="form-row">
                 <div className="form-group">
-                  <label>Şube</label>
-                  <SearchableSelect
-                    value={form.branchId}
-                    onChange={(v) => setForm({ ...form, branchId: v, gateId: '' })}
-                    options={[{ value: '', label: 'Şube Yok (Tüm Şubeler)' }, ...branches.map((b) => ({ value: b.id, label: b.name }))]}
-                    placeholder="Şube Yok (Tüm Şubeler)"
-                    searchPlaceholder="Şube ara..."
-                  />
-                </div>
-                <div className="form-group">
-                  <label>Kapı</label>
+                  <label>Kapı <span style={{ color: 'var(--text-muted)', fontSize: 11, fontWeight: 400 }}>(opsiyonel)</span></label>
                   <SearchableSelect
                     value={form.gateId}
                     onChange={(v) => setForm({ ...form, gateId: v })}
-                    options={[{ value: '', label: 'Tüm Kapılar' }, ...gates.filter((g) => g.branchId === form.branchId).map((g) => ({ value: g.id, label: g.name }))]}
+                    options={[{ value: '', label: 'Tüm Kapılar' }, ...gates.filter((g) => form.role === 'ADMIN' || form.branchIds.includes(g.branchId)).map((g) => ({ value: g.id, label: `${g.name} — ${g.branch?.name || ''}` }))]}
                     placeholder="Tüm Kapılar"
                     searchPlaceholder="Kapı ara..."
                   />

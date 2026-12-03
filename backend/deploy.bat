@@ -118,11 +118,11 @@ if exist "%BACKEND_DIR%\public\web.config" (
     echo   web.config kopyalandi.
 )
 
-REM Sozlesme ve politika sayfalarini kopyala
-for %%f in ("%BACKEND_DIR%\public\mesafeli-satis-sozlesmesi.html" "%BACKEND_DIR%\public\iptal-ve-iade.html" "%BACKEND_DIR%\public\gizlilik-ve-guvenlik-politikasi.html" "%BACKEND_DIR%\public\odeme-bilgilendirme.html" "%BACKEND_DIR%\public\ebb-logo.png") do (
+REM Politika sayfasi ve logo
+for %%f in ("%BACKEND_DIR%\public\gizlilik-ve-guvenlik-politikasi.html" "%BACKEND_DIR%\public\ebb-logo.png") do (
     if exist "%%f" copy /y "%%f" "%IIS_SITE_DIR%\" >nul
 )
-echo   Sozlesme sayfalari kopyalandi.
+echo   Politika sayfasi kopyalandi.
 echo.
 
 REM --- 7. Backend PM2 ile baslat ---

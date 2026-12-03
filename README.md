@@ -1,0 +1,45 @@
+# ParkNet — Protokol / İzinli Plaka Geçiş Sistemi
+
+Erzurum Büyükşehir Belediyesi otoparklarında **yalnızca kurum ve şirketlere tanımlı izinli plakaların (free-plates)** giriş/çıkışını yöneten sistem. Ödeme, abonelik, tarife ve fatura işlevi **yoktur**.
+
+| Klasör | İçerik |
+|---|---|
+| `backend/` | Node.js (Express + Prisma + PostgreSQL) API — `otopark.erzurum.bel.tr` arkasında pm2 ile çalışır |
+| `frontend/` | React (Vite) yönetim paneli — build çıktısı `backend/public` ve IIS köküne kopyalanır |
+| `desktop/` | ParkNet Desktop (WPF, .NET 8) — şube bilgisayarında ANPR kamera olaylarını işler, bariyeri açar |
+| `web.config` | IIS site kökü yapılandırması (API / Socket.IO reverse proxy + SPA fallback) |
+
+## İşleyiş
+
+- **Giriş:** Kamera plakayı okur → desktop, plaka o şubenin izinli plaka listesindeyse kaydı açar ve bariyeri kaldırır. Listede olmayan veya okunamayan plakalar için operatöre onay penceresi çıkar (30 sn içinde karar verilmezse reddedilir).
+- **Çıkış:** İçerideki kayıt kapatılır, bariyer açılır. Ücret hesaplanmaz.
+- Desktop izinli plaka, kamera, kara liste ve kullanıcı listesini `/api/sync/*` üzerinden (x-api-key) periyodik çeker; giriş/çıkış kayıtlarını geri gönderir. İnternet yokken lokal SQLite ile çalışmaya devam eder.
+
+## Şube veri izolasyonu
+
+- Kullanıcılar bir veya birden çok şubeye atanır (`user_branches` tablosu). **ADMIN** dışındaki tüm roller (MANAGER, OPERATOR) yalnızca atandığı şubelerin verisini görür ve yalnızca o şubelerde işlem yapabilir.
+- Şube ataması ve hesap aktifliği **her istekte veritabanından** okunur (JWT'ye güvenilmez): ataması değişen veya pasifleştirilen kullanıcı anında kısıtlanır.
+- Backend'de kural `backend/src/middleware/auth.js` içinde merkezîdir: `branchFilter(req)` liste sorgularını daraltır, `assertBranchAccess(req, branchId)` tekil kayıt / yazma işlemlerinde 403 döner. Yeni bir şube verisi uç noktası eklerken bu iki yardımcıyı kullanın.
+- Socket.IO şube/kapı odalarına katılım da aynı atamalarla sınırlıdır.
+- Her izinli plaka bir şubeye aittir (global kayıt yoktur). Aynı plaka farklı şubelere ayrı ayrı tanımlanabilir.
+- Kurum / şirket listesi tüm şubelerin ortak referans verisidir; yalnızca ADMIN değiştirebilir.
+
+## Geliştirme
+
+```bash
+# backend
+cd backend
+cp .env.example .env        # DATABASE_URL, JWT_SECRET, SYNC_API_KEY, CAMERA_ENCRYPTION_KEY
+npm ci
+npx prisma migrate deploy
+npm run dev
+
+# frontend
+cd frontend
+npm ci
+npm run dev                 # VITE_API_URL varsayılanı /api
+```
+
+Desktop için: `desktop/README.md`. Gerçek ayarlar `appsettings.json` içindedir ve repoya **girmez**; şablon `desktop/src/ParkNetDesktop.App/appsettings.example.json`.
+
+Yeni sürüm kurulum adımları: [DEPLOY.md](DEPLOY.md).

@@ -64,11 +64,8 @@ router.get('/detailed', authenticate, authorize('ADMIN'), async (req, res, next)
     } catch { checks.storage = { anprPhotos: 0 }; }
 
     // Vehicle stats
-    const [parked, pendingPayment] = await Promise.all([
-      prisma.vehicleLog.count({ where: { status: 'PARKED' } }),
-      prisma.vehicleLog.count({ where: { status: 'PAYMENT_PENDING' } }),
-    ]);
-    checks.parking = { parked, pendingPayment };
+    const parked = await prisma.vehicleLog.count({ where: { status: 'PARKED' } });
+    checks.parking = { parked };
 
     res.json({ status: 'ok', timestamp: new Date(), checks });
   } catch (err) { next(err); }

@@ -3,35 +3,19 @@ import { useState, useEffect, lazy, Suspense } from 'react';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 import { NotificationProvider } from './hooks/useNotification';
 import { useSocket, SocketProvider } from './hooks/useSocket';
-import { LayoutDashboard, Building2, Camera, Users, Tag, FileBarChart, UsersRound, Menu, LogOut, ChevronLeft, ChevronRight, Sun, Moon, ShieldCheck, FileText, Zap, DoorOpen, Droplets, Monitor, ClipboardList, MessageSquare, Receipt, Ban } from 'lucide-react';
+import { Building2, Camera, FileBarChart, UsersRound, Menu, LogOut, ChevronLeft, ChevronRight, Sun, Moon, ShieldCheck, FileText, DoorOpen } from 'lucide-react';
 
 import ErrorBoundary from './components/ErrorBoundary';
 
 // Lazy loaded pages — code splitting ile her sayfa ayri bundle olarak yuklenir
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
-const SubscriptionRegisterPage = lazy(() => import('./pages/SubscriptionRegisterPage'));
-const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 const BranchesPage = lazy(() => import('./pages/BranchesPage'));
-const AnprPage = lazy(() => import('./pages/AnprPage'));
-const SubscribersPage = lazy(() => import('./pages/SubscribersPage'));
-const TariffsPage = lazy(() => import('./pages/TariffsPage'));
 const CamerasPage = lazy(() => import('./pages/CamerasPage'));
-const ReportsPage = lazy(() => import('./pages/ReportsPage'));
 const UsersPage = lazy(() => import('./pages/UsersPage'));
 const FreePlatesPage = lazy(() => import('./pages/FreePlatesPage'));
-const BlacklistPage = lazy(() => import('./pages/BlacklistPage'));
-const ExemptionTypesPage = lazy(() => import('./pages/ExemptionTypesPage'));
 const GatesPage = lazy(() => import('./pages/GatesPage'));
-const CarWashPage = lazy(() => import('./pages/CarWashPage'));
 const LogsPage = lazy(() => import('./pages/LogsPage'));
-const AnprTestPage = lazy(() => import('./pages/AnprTestPage'));
-const ControlCenterPage = lazy(() => import('./pages/ControlCenterPage'));
-const AlertHistoryPage = lazy(() => import('./pages/AlertHistoryPage'));
-const PaymentResultPage = lazy(() => import('./pages/PaymentResultPage'));
-const BulkSmsPage = lazy(() => import('./pages/BulkSmsPage'));
-const InvoicesPage = lazy(() => import('./pages/InvoicesPage'));
-const OperatorInvoicePage = lazy(() => import('./pages/OperatorInvoicePage'));
 const InstitutionsPage = lazy(() => import('./pages/InstitutionsPage'));
 const PassageReportPage = lazy(() => import('./pages/PassageReportPage'));
 
@@ -39,20 +23,19 @@ function PageLoader() {
   return <div style={{ display:'flex',alignItems:'center',justifyContent:'center',height:'40vh',color:'var(--text-muted)' }}>Yukleniyor...</div>;
 }
 
-// Kapsam: yalnizca izinli (ucretsiz) plaka gecisi + kullanici/sistem tanimlari.
-// Diger otopark/ucretlendirme ekranlari menuden gizlendi (sayfa dosyalari + route
-// tanimlari kaldirildi; geri acmak icin ilgili nav ve <Route> satirlarini geri ekleyin).
+// Kapsam: yalnizca kurum/sirket izinli plakalarinin (free-plates) gecisi + kullanici/sistem tanimlari.
+// (Yalnızca bu kapsamdaki ekranlar tanımlıdır.)
 const NAV_ITEMS = [
   { section: 'GENEL', items: [
-    { path: '/free-plates', label: 'Ücretsiz Plakalar', icon: ShieldCheck, roles: ['ADMIN', 'MANAGER', 'OPERATOR'] },
+    { path: '/free-plates', label: 'İzinli Plakalar', icon: ShieldCheck, roles: ['ADMIN', 'MANAGER', 'OPERATOR'] },
     { path: '/passage-report', label: 'Geçiş Raporu', icon: FileBarChart, roles: ['ADMIN', 'MANAGER'] },
     { path: '/branches', label: 'Şubeler', icon: Building2, roles: ['ADMIN', 'MANAGER'] },
   ]},
   { section: 'SİSTEM', items: [
-    { path: '/institutions', label: 'Kurum / Şirket', icon: Building2, roles: ['ADMIN', 'MANAGER'] },
+    { path: '/institutions', label: 'Kurum / Şirket', icon: Building2, roles: ['ADMIN'] },
     { path: '/gates', label: 'Kapılar', icon: DoorOpen, roles: ['ADMIN', 'MANAGER'] },
     { path: '/cameras', label: 'Kameralar', icon: Camera, roles: ['ADMIN', 'MANAGER'] },
-    { path: '/users', label: 'Kullanıcılar', icon: UsersRound, roles: ['ADMIN', 'MANAGER'] },
+    { path: '/users', label: 'Kullanıcılar', icon: UsersRound, roles: ['ADMIN'] },
     { path: '/logs', label: 'Sistem Logları', icon: FileText, roles: ['ADMIN'] },
   ]},
 ];
@@ -76,7 +59,7 @@ function DefaultRedirect() {
   if (['ADMIN', 'MANAGER', 'OPERATOR'].includes(user?.role)) {
     return <Navigate to="/free-plates" replace />;
   }
-  // Bu rolun erisebilecegi aktif ekran yok (VEZNE/YIKAMA/MUHASEBE gibi eski roller).
+  // Tanımsız rol — erişebileceği ekran yok.
   return (
     <div style={{ padding: 24, color: 'var(--text-muted)' }}>
       Bu hesap için görüntülenecek ekran bulunmuyor. Lütfen yönetici ile görüşün.
@@ -129,8 +112,6 @@ function AppLayout() {
     let msg = '';
     if (type === 'entry') msg = `🚗 Giriş: ${data.plateNumber} → ${data.branchName || ''}`;
     if (type === 'exit') msg = `🚗 Çıkış: ${data.plateNumber} ← ${data.branchName || ''}`;
-    if (type === 'anpr') msg = `📷 Plaka algılandı: ${data.plateNumber}`;
-    if (type === 'payment') msg = `💰 Ödeme: ₺${data.amount}`;
     if (msg) {
       const id = lastEvent.seq || Date.now();
       setToasts((t) => [...t, { id, msg, type }]);
@@ -253,16 +234,12 @@ function AppLayout() {
             <Route path="/" element={<DefaultRedirect />} />
             <Route path="/free-plates" element={<RoleRoute roles={['ADMIN', 'MANAGER', 'OPERATOR']}><FreePlatesPage /></RoleRoute>} />
             <Route path="/passage-report" element={<RoleRoute roles={['ADMIN', 'MANAGER']}><PassageReportPage /></RoleRoute>} />
-            <Route path="/institutions" element={<RoleRoute roles={['ADMIN', 'MANAGER']}><InstitutionsPage /></RoleRoute>} />
+            <Route path="/institutions" element={<RoleRoute roles={['ADMIN']}><InstitutionsPage /></RoleRoute>} />
             <Route path="/branches" element={<RoleRoute roles={['ADMIN', 'MANAGER']}><BranchesPage /></RoleRoute>} />
             <Route path="/gates" element={<RoleRoute roles={['ADMIN', 'MANAGER']}><GatesPage /></RoleRoute>} />
             <Route path="/cameras" element={<RoleRoute roles={['ADMIN', 'MANAGER']}><CamerasPage /></RoleRoute>} />
-            <Route path="/users" element={<RoleRoute roles={['ADMIN', 'MANAGER']}><UsersPage /></RoleRoute>} />
+            <Route path="/users" element={<RoleRoute roles={['ADMIN']}><UsersPage /></RoleRoute>} />
             <Route path="/logs" element={<RoleRoute roles={['ADMIN']}><LogsPage /></RoleRoute>} />
-            {/* Kapsam disi ekranlar gizlendi (control-center, alert-history, anpr,
-                subscribers, blacklist, exemption-types, car-wash, tariffs, reports,
-                invoices, operator-invoice, bulk-sms, anpr-test). Sayfa dosyalari duruyor;
-                geri acmak icin ilgili <Route> ve NAV_ITEMS satirlarini geri ekleyin. */}
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
           </Suspense>
@@ -272,7 +249,7 @@ function AppLayout() {
       {/* Toast bildirimleri */}
       <div className="toast-container">
         {toasts.map((t) => (
-          <div key={t.id} className={`toast toast-${t.type === 'entry' || t.type === 'anpr' ? 'info' : t.type === 'exit' ? 'success' : 'info'}`}>
+          <div key={t.id} className={`toast toast-${t.type === 'exit' ? 'success' : 'info'}`}>
             {t.msg}
           </div>
         ))}
@@ -290,7 +267,6 @@ export default function App() {
             <Suspense fallback={<PageLoader />}>
             <Routes>
               <Route path="/login" element={<LoginPage />} />
-              {/* Kapsam disi public sayfalar gizlendi: /abone-kayit, /abone-odeme-sonuc */}
               <Route path="/*" element={<ProtectedRoute><SocketProvider><AppLayout /></SocketProvider></ProtectedRoute>} />
             </Routes>
             </Suspense>

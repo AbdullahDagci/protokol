@@ -19,9 +19,11 @@ export default function FreePlatesPage() {
   const [showImport, setShowImport] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [importBranch, setImportBranch] = useState('');
   const notify = useNotification();
-  // İzinli plakalar her zaman TAM MUAFİYET — sebep/istisna tipi formdan kaldırıldı.
-  const [form, setForm] = useState({ plateNumber: '', name: '', description: '', branchId: '', institutionId: '', companyId: '', isActive: true });
+  // Her izinli plaka bir şubeye aittir (şube seçimi zorunlu; kullanıcı yalnız atanmış şubelerini görür).
+  const emptyForm = (br = branches) => ({ plateNumber: '', name: '', description: '', branchId: br.length === 1 ? br[0].id : '', institutionId: '', companyId: '', isActive: true });
+  const [form, setForm] = useState(emptyForm([]));
 
   useEffect(() => { loadData(); }, []);
 
@@ -51,22 +53,21 @@ export default function FreePlatesPage() {
     return true;
   });
 
-  const openCreate = () => { setEditingId(null); setForm({ plateNumber: '', name: '', description: '', branchId: '', institutionId: '', companyId: '', isActive: true }); setShowModal(true); };
+  const openCreate = () => { setEditingId(null); setForm(emptyForm()); setShowModal(true); };
   const openEdit = (fp) => { setEditingId(fp.id); setForm({ plateNumber: fp.plateNumber, name: fp.name, description: fp.description || '', branchId: fp.branchId || '', institutionId: fp.institutionId || '', companyId: fp.companyId || '', isActive: fp.isActive }); setShowModal(true); };
 
   const handleSave = async () => {
     try {
-      // Her zaman tam muafiyet: type FREE, sebep ve istisna tipi yok.
-      const payload = { ...form, type: 'FREE', reason: null, exemptionTypeId: null };
-      if (editingId) { await api.updateFreePlate(editingId, payload); notify.success('Ücretsiz plaka güncellendi'); }
-      else { await api.createFreePlate(payload); notify.success('Ücretsiz plaka eklendi'); }
-      setShowModal(false); setForm({ plateNumber: '', name: '', description: '', branchId: '', institutionId: '', companyId: '', isActive: true }); setEditingId(null); await loadData();
+      if (!form.branchId) return notify.error('Şube seçimi zorunlu');
+      if (editingId) { await api.updateFreePlate(editingId, form); notify.success('İzinli plaka güncellendi'); }
+      else { await api.createFreePlate(form); notify.success('İzinli plaka eklendi'); }
+      setShowModal(false); setForm(emptyForm()); setEditingId(null); await loadData();
     } catch (err) { notify.error(err.message); }
   };
 
   const handleDelete = async (id) => {
-    if (!confirm('Bu ücretsiz plakayı silmek istediğinize emin misiniz?')) return;
-    try { await api.deleteFreePlate(id); notify.success('Ücretsiz plaka silindi'); await loadData(); } catch (err) { notify.error(err.message); }
+    if (!confirm('Bu izinli plakayı silmek istediğinize emin misiniz?')) return;
+    try { await api.deleteFreePlate(id); notify.success('İzinli plaka silindi'); await loadData(); } catch (err) { notify.error(err.message); }
   };
 
   const columns = [
@@ -74,7 +75,7 @@ export default function FreePlatesPage() {
     { key: 'name', label: 'İsim', style: { fontWeight: 600 } },
     { key: 'institution', label: 'Kurum', render: (_, row) => row.institution?.name || '-', style: { color: 'var(--text-secondary)', fontSize: 12 } },
     { key: 'company', label: 'Şirket', render: (_, row) => row.company?.name || '-', style: { color: 'var(--text-secondary)', fontSize: 12 } },
-    { key: 'branchName', label: 'Şube', render: (_, row) => row.branch?.name || <span style={{ color: 'var(--accent-cyan)', fontWeight: 500 }}>Tüm Şubeler</span> },
+    { key: 'branchName', label: 'Şube', render: (_, row) => row.branch?.name || <span style={{ color: 'var(--accent-red)', fontWeight: 600 }} title="Eski sistemden kalan şubesiz kayıt — düzenleyip bir şubeye atayın">Şube atanmamış</span> },
     { key: 'isActive', label: 'Durum', render: (v) => (
       <span className={`status-badge status-${v ? 'active' : 'expired'}`}>{v ? 'Aktif' : 'Pasif'}</span>
     )},
@@ -125,7 +126,7 @@ export default function FreePlatesPage() {
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button className="btn btn-outline" onClick={() => setShowImport(true)}><Upload size={16} /> Toplu Import</button>
-          <button className="btn btn-primary" onClick={openCreate}><Plus size={16} /> Yeni Muaf Plaka</button>
+          <button className="btn btn-primary" onClick={openCreate}><Plus size={16} /> Yeni İzinli Plaka</button>
         </div>
       </div>
 
@@ -137,7 +138,7 @@ export default function FreePlatesPage() {
         <div className="modal-overlay" onClick={() => setShowModal(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 760 }}>
             <div className="modal-header">
-              <h3>{editingId ? 'Muaf Plaka Düzenle' : 'Yeni Muaf Plaka'}</h3>
+              <h3>{editingId ? 'İzinli Plaka Düzenle' : 'Yeni İzinli Plaka'}</h3>
               <button className="modal-close" onClick={() => setShowModal(false)}><X size={18} /></button>
             </div>
             <div className="modal-body">
@@ -186,12 +187,12 @@ export default function FreePlatesPage() {
                 />
               </div>
               <div className="form-group">
-                <label>Şube</label>
+                <label>Şube <span style={{ color: 'var(--accent-red)' }}>*</span></label>
                 <SearchableSelect
                   value={form.branchId}
                   onChange={(v) => setForm({ ...form, branchId: v })}
-                  options={[{ value: '', label: 'Tüm Şubeler' }, ...branches.map((b) => ({ value: b.id, label: b.name }))]}
-                  placeholder="Tüm Şubeler"
+                  options={branches.map((b) => ({ value: b.id, label: b.name }))}
+                  placeholder="Şube seçin"
                   searchPlaceholder="Şube ara..."
                 />
               </div>
@@ -205,13 +206,10 @@ export default function FreePlatesPage() {
                   Pasif plakalar geçiş izni almaz ve cihazlara senkronlanmaz.
                 </span>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--accent-green)', fontWeight: 600 }}>
-                ✓ Bu plaka tam muafiyetli (ücretsiz geçiş) olarak eklenir.
-              </div>
             </div>
             <div className="modal-footer">
               <button className="btn btn-outline" onClick={() => setShowModal(false)}>İptal</button>
-              <button className="btn btn-primary" onClick={handleSave}>{editingId ? 'Güncelle' : 'Kaydet'}</button>
+              <button className="btn btn-primary" onClick={handleSave} disabled={!form.branchId || !form.plateNumber || !form.name}>{editingId ? 'Güncelle' : 'Kaydet'}</button>
             </div>
           </div>
         </div>
@@ -219,28 +217,29 @@ export default function FreePlatesPage() {
 
       {showImport && (
         <BulkImportModal
-          title="Toplu Muaf Plaka Import"
-          description="Excel dosyasından toplu muaf plaka ekleyin. İlk satır başlık olarak atlanır."
+          title="Toplu İzinli Plaka Import"
+          description="Excel dosyasından seçili şubeye toplu izinli plaka ekleyin. İlk satır başlık olarak atlanır."
           templateColumns={[
             { header: 'Plaka', example: '25ABC123' },
             { header: 'Ad/Açıklama', example: 'Ahmet Yılmaz' },
-            { header: 'Sebep', example: 'Kurum personeli' },
-            { header: 'Tip', example: 'FREE / GAZI / SEHIT_YAKINI' },
-            { header: 'İstisna Kodu', example: 'ENGELLI / GAZI / ...' },
+            { header: 'Not', example: 'Kurum personeli (opsiyonel)' },
           ]}
           extraFields={
             <div style={{ marginBottom: 10 }}>
               <SearchableSelect
-                value={filterBranch}
-                onChange={(v) => setFilterBranch(v)}
-                options={[{ value: '', label: 'Tüm şubeler (genel)' }, ...branches.map(b => ({ value: b.id, label: b.name }))]}
-                placeholder="Tüm şubeler (genel)"
+                value={importBranch}
+                onChange={(v) => setImportBranch(v)}
+                options={branches.map(b => ({ value: b.id, label: b.name }))}
+                placeholder="Şube seçin (zorunlu)"
                 searchPlaceholder="Şube ara..."
                 style={{ fontSize: 11 }}
               />
             </div>
           }
-          onUpload={(file) => api.bulkImportFreePlates(file, filterBranch || null)}
+          onUpload={(file) => {
+            if (!importBranch) return Promise.reject(new Error('Önce şube seçin'));
+            return api.bulkImportFreePlates(file, importBranch);
+          }}
           onClose={() => { setShowImport(false); loadData(); }}
         />
       )}

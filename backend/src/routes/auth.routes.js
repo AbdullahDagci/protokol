@@ -108,12 +108,60 @@ function makeTempToken(userId) {
   );
 }
 
+// Token yalnız kimlik taşır; rol/şube ataması her istekte DB'den okunur (middleware/auth.js → authenticate).
 function makeAuthToken(user) {
   return jwt.sign(
-    { id: user.id, email: user.email, role: user.role, branchId: user.branchId, gateId: user.gateId },
+    { id: user.id, email: user.email, role: user.role },
     process.env.JWT_SECRET,
     { expiresIn: process.env.JWT_EXPIRES_IN || '24h' }
   );
+}
+
+const VALID_ROLES = ['ADMIN', 'MANAGER', 'OPERATOR'];
+
+// Login/me sorgularında kullanılan ilişkiler
+const USER_INCLUDE = { gate: true, branches: { include: { branch: { select: { id: true, name: true } } } } };
+
+// İstemciye dönen kullanıcı nesnesi. branchIds: atanmış şubeler (ADMIN için boş = tüm şubeler).
+// branchId: geriye uyumluluk için ilk atanmış şube.
+function toUserPayload(user) {
+  const branches = (user.branches || []).map((ub) => ub.branch).filter(Boolean);
+  return {
+    id: user.id,
+    email: user.email,
+    username: user.username || null,
+    name: user.name,
+    role: user.role,
+    branchIds: branches.map((b) => b.id),
+    branches,
+    branchId: branches[0]?.id || null,
+    gateId: user.gateId,
+    gate: user.gate || null,
+  };
+}
+
+/** Kullanıcı formundan gelen şube listesini doğrular. Non-admin için en az bir şube zorunlu. */
+async function normalizeBranchIds(role, branchIds) {
+  const ids = [...new Set((Array.isArray(branchIds) ? branchIds : []).filter((x) => typeof x === 'string' && x.trim()))];
+  if (role !== 'ADMIN' && ids.length === 0) {
+    throw Object.assign(new Error('Admin dışındaki kullanıcılara en az bir şube atanmalıdır'), { status: 400 });
+  }
+  if (ids.length) {
+    const found = await prisma.branch.count({ where: { id: { in: ids } } });
+    if (found !== ids.length) throw Object.assign(new Error('Geçersiz şube seçimi'), { status: 400 });
+  }
+  return ids;
+}
+
+/** Kapı seçildiyse atanmış şubelerden birine ait olmalı. */
+async function validateGate(gateId, role, branchIds) {
+  if (!gateId) return null;
+  const gate = await prisma.gate.findUnique({ where: { id: gateId }, select: { branchId: true } });
+  if (!gate) throw Object.assign(new Error('Geçersiz kapı'), { status: 400 });
+  if (role !== 'ADMIN' && !branchIds.includes(gate.branchId)) {
+    throw Object.assign(new Error('Kapı, kullanıcıya atanmış şubelerden birine ait olmalı'), { status: 400 });
+  }
+  return gateId;
 }
 
 // Login ekranı konfigürasyonu (PUBLIC) — OTP açık mı? Frontend buton/metnini buna göre gösterir
@@ -135,7 +183,7 @@ router.post('/login', loginLimiter, async (req, res, next) => {
     const identifier = rawIdentifier.trim();
     let user = null;
     if (identifier.includes('@')) {
-      user = await prisma.user.findUnique({ where: { email: identifier }, include: { branch: true, gate: true } });
+      user = await prisma.user.findUnique({ where: { email: identifier }, include: USER_INCLUDE });
     } else if (/^[\d\s()+\-]{7,}$/.test(identifier)) {
       const phoneClean = identifier.replace(/\D/g, '');
       const phoneTail = phoneClean.slice(-10);
@@ -143,10 +191,10 @@ router.post('/login', loginLimiter, async (req, res, next) => {
         `SELECT email FROM users WHERE RIGHT(REGEXP_REPLACE(phone, '\\D', '', 'g'), 10) = $1 AND "isActive" = true LIMIT 1`,
         phoneTail
       );
-      if (found.length) user = await prisma.user.findUnique({ where: { email: found[0].email }, include: { branch: true, gate: true } });
+      if (found.length) user = await prisma.user.findUnique({ where: { email: found[0].email }, include: USER_INCLUDE });
     } else {
       // Kullanıcı adı (büyük/küçük harf duyarsız)
-      user = await prisma.user.findFirst({ where: { username: { equals: identifier, mode: 'insensitive' } }, include: { branch: true, gate: true } });
+      user = await prisma.user.findFirst({ where: { username: { equals: identifier, mode: 'insensitive' } }, include: USER_INCLUDE });
     }
     if (!user || !user.isActive) return res.status(401).json({ error: 'Geçersiz kimlik bilgileri' });
 
@@ -169,10 +217,7 @@ router.post('/login', loginLimiter, async (req, res, next) => {
     if (!user.phone || !otpEnabled) {
       logger.info(`[Auth] Direkt login (${!user.phone ? 'telefon yok' : 'OTP kapalı'}): ${user.email}`);
       const token = makeAuthToken(user);
-      return res.json({
-        token,
-        user: { id: user.id, email: user.email, name: user.name, role: user.role, branchId: user.branchId, gateId: user.gateId, branch: user.branch, gate: user.gate },
-      });
+      return res.json({ token, user: toUserPayload(user) });
     }
 
     // 2FA zorunlu → OTP gönder + tempToken döndür
@@ -205,7 +250,7 @@ router.post('/verify-otp', async (req, res, next) => {
     }
     if (!decoded.pending || !decoded.pendingUserId) return res.status(401).json({ error: 'Geçersiz token' });
 
-    const user = await prisma.user.findUnique({ where: { id: decoded.pendingUserId }, include: { branch: true, gate: true } });
+    const user = await prisma.user.findUnique({ where: { id: decoded.pendingUserId }, include: USER_INCLUDE });
     if (!user || !user.isActive) return res.status(401).json({ error: 'Kullanıcı bulunamadı' });
 
     // En son oluşturulmuş, kullanılmamış, süresi geçmemiş OTP'yi bul
@@ -239,10 +284,7 @@ router.post('/verify-otp', async (req, res, next) => {
     await prisma.otpCode.update({ where: { id: otp.id }, data: { usedAt: new Date() } });
     const token = makeAuthToken(user);
     logger.info(`[OTP] Başarılı giriş: ${user.email}`);
-    res.json({
-      token,
-      user: { id: user.id, email: user.email, name: user.name, role: user.role, branchId: user.branchId, gateId: user.gateId, branch: user.branch, gate: user.gate },
-    });
+    res.json({ token, user: toUserPayload(user) });
   } catch (err) { next(err); }
 });
 
@@ -272,90 +314,118 @@ router.post('/resend-otp', otpRequestLimiter, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+const USER_LIST_SELECT = {
+  id: true, email: true, username: true, name: true, role: true, isActive: true, gateId: true, phone: true,
+  externalUserId: true, createdAt: true,
+  gate: { select: { id: true, name: true } },
+  branches: { select: { branch: { select: { id: true, name: true } } } },
+};
+
+function toListUser(u) {
+  const branches = (u.branches || []).map((x) => x.branch);
+  return { ...u, branches, branchIds: branches.map((b) => b.id) };
+}
+
+function handleUniqueError(err, res) {
+  const target = err.meta?.target || [];
+  if (target.includes('username')) return res.status(409).json({ error: 'Bu kullanıcı adı zaten kayıtlı' });
+  if (target.includes('phone')) return res.status(409).json({ error: 'Bu telefon numarası zaten kayıtlı' });
+  return res.status(409).json({ error: 'Bu e-posta zaten kayıtlı' });
+}
+
 // Kayıt (sadece admin)
 router.post('/register', authenticate, authorize('ADMIN'), async (req, res, next) => {
   try {
-    const { email, username, password, name, role, branchId, gateId, phone } = req.body;
+    const { email, username, password, name, gateId, phone } = req.body;
+    const role = req.body.role || 'OPERATOR';
     if (!email || !password || !name) {
       return res.status(400).json({ error: 'E-posta, şifre ve ad zorunludur' });
     }
+    if (!VALID_ROLES.includes(role)) return res.status(400).json({ error: 'Geçersiz rol' });
+    const branchIds = await normalizeBranchIds(role, req.body.branchIds);
+    const validGateId = await validateGate(gateId && gateId.trim() ? gateId : null, role, branchIds);
     const hashedPassword = await bcrypt.hash(password, 12);
 
     const user = await prisma.user.create({
       data: {
         email, password: hashedPassword, name,
         username: username && username.trim() ? username.trim() : null,
-        role: role || 'OPERATOR',
-        // Boş string FK constraint'i bozuyor — null'a çevir
-        branchId: branchId && branchId.trim() ? branchId : null,
-        gateId: gateId && gateId.trim() ? gateId : null,
+        role,
+        gateId: validGateId,
         phone: phone ? phone.trim() : null,
+        branches: { create: branchIds.map((branchId) => ({ branchId })) },
       },
-      select: { id: true, email: true, username: true, name: true, role: true, phone: true },
+      select: USER_LIST_SELECT,
     });
 
-    res.status(201).json(user);
+    res.status(201).json(toListUser(user));
   } catch (err) {
-    if (err.code === 'P2002') {
-      const target = err.meta?.target || [];
-      if (target.includes('username')) return res.status(409).json({ error: 'Bu kullanıcı adı zaten kayıtlı' });
-      if (target.includes('phone')) return res.status(409).json({ error: 'Bu telefon numarası zaten kayıtlı' });
-      return res.status(409).json({ error: 'Bu e-posta zaten kayıtlı' });
-    }
+    if (err.code === 'P2002') return handleUniqueError(err, res);
+    if (err.status === 400) return res.status(400).json({ error: err.message });
     next(err);
   }
 });
 
-// Mevcut kullanıcı
+// Mevcut kullanıcı (atanmış şubelerle birlikte)
 router.get('/me', authenticate, async (req, res, next) => {
   try {
-    const user = await prisma.user.findUnique({
-      where: { id: req.user.id },
-      select: { id: true, email: true, name: true, role: true, branchId: true, gateId: true, branch: true, gate: true },
-    });
-    res.json(user);
+    const user = await prisma.user.findUnique({ where: { id: req.user.id }, include: USER_INCLUDE });
+    res.json(toUserPayload(user));
   } catch (err) { next(err); }
 });
 
 // Tüm kullanıcıları listele (sadece admin)
 router.get('/users', authenticate, authorize('ADMIN'), async (req, res, next) => {
   try {
-    const users = await prisma.user.findMany({
-      select: { id: true, email: true, username: true, name: true, role: true, isActive: true, branchId: true, gateId: true, phone: true, externalUserId: true, branch: { select: { id: true, name: true } }, gate: { select: { id: true, name: true } }, createdAt: true },
-      orderBy: { createdAt: 'desc' },
-    });
-    res.json(users);
+    const users = await prisma.user.findMany({ select: USER_LIST_SELECT, orderBy: { createdAt: 'desc' } });
+    res.json(users.map(toListUser));
   } catch (err) { next(err); }
 });
 
-// Kullanıcı güncelle (sadece admin)
+// Kullanıcı güncelle (sadece admin). branchIds gönderilirse şube atamaları tamamen bununla değiştirilir.
 router.put('/users/:id', authenticate, authorize('ADMIN'), async (req, res, next) => {
   try {
-    const { name, email, username, role, branchId, gateId, isActive, password, phone } = req.body;
+    const { name, email, username, role, gateId, isActive, password, phone, branchIds } = req.body;
+    const existing = await prisma.user.findUnique({
+      where: { id: req.params.id },
+      select: { id: true, role: true, gateId: true, branches: { select: { branchId: true } } },
+    });
+    if (!existing) return res.status(404).json({ error: 'Kullanıcı bulunamadı' });
+
+    const nextRole = role !== undefined ? role : existing.role;
+    if (!VALID_ROLES.includes(nextRole)) return res.status(400).json({ error: 'Geçersiz rol' });
+    if (req.params.id === req.user.id && (nextRole !== 'ADMIN' || isActive === false)) {
+      return res.status(400).json({ error: 'Kendi admin yetkinizi kaldıramaz veya hesabınızı pasif edemezsiniz' });
+    }
+    // Şube zorunluluğu yalnız rol veya şube ataması değişirken denetlenir (ör. sadece pasifleştirme engellenmez).
+    const nextBranchIds = (branchIds !== undefined || role !== undefined)
+      ? await normalizeBranchIds(nextRole, branchIds !== undefined ? branchIds : existing.branches.map((b) => b.branchId))
+      : existing.branches.map((b) => b.branchId);
+    const nextGateId = gateId !== undefined ? (gateId || null) : existing.gateId;
+
     const data = {};
     if (name !== undefined) data.name = name;
     if (email !== undefined) data.email = email;
     if (username !== undefined) data.username = username && username.trim() ? username.trim() : null;
     if (role !== undefined) data.role = role;
-    if (branchId !== undefined) data.branchId = branchId || null;
-    if (gateId !== undefined) data.gateId = gateId || null;
+    data.gateId = await validateGate(nextGateId, nextRole, nextBranchIds);
     if (isActive !== undefined) data.isActive = isActive;
     if (phone !== undefined) data.phone = phone ? phone.trim() : null;
     if (password) data.password = await bcrypt.hash(password, 12);
 
-    const user = await prisma.user.update({
-      where: { id: req.params.id },
-      data,
-      select: { id: true, email: true, username: true, name: true, role: true, isActive: true, branchId: true, gateId: true, phone: true, branch: { select: { id: true, name: true } }, gate: { select: { id: true, name: true } } },
+    const user = await prisma.$transaction(async (tx) => {
+      if (branchIds !== undefined) {
+        await tx.userBranch.deleteMany({ where: { userId: req.params.id } });
+        if (nextBranchIds.length) {
+          await tx.userBranch.createMany({ data: nextBranchIds.map((branchId) => ({ userId: req.params.id, branchId })) });
+        }
+      }
+      return tx.user.update({ where: { id: req.params.id }, data, select: USER_LIST_SELECT });
     });
-    res.json(user);
+    res.json(toListUser(user));
   } catch (err) {
-    if (err.code === 'P2002') {
-      const target = err.meta?.target || [];
-      if (target.includes('username')) return res.status(409).json({ error: 'Bu kullanıcı adı zaten kayıtlı' });
-      if (target.includes('phone')) return res.status(409).json({ error: 'Bu telefon numarası zaten kayıtlı' });
-      return res.status(409).json({ error: 'Bu e-posta zaten kayıtlı' });
-    }
+    if (err.code === 'P2002') return handleUniqueError(err, res);
+    if (err.status === 400) return res.status(400).json({ error: err.message });
     next(err);
   }
 });

@@ -8,7 +8,7 @@ import { Upload, X, FileSpreadsheet, Loader2, CheckCircle, AlertTriangle } from 
  * @param {Array} templateColumns - Şablon sütunları [{header, example}]
  * @param {function} onUpload - (file) => Promise<{imported, skipped, errors, total}>
  * @param {function} onClose - Modal kapatma
- * @param {React.ReactNode} extraFields - Ek form alanları (şube/tarife seçimi vb.)
+ * @param {React.ReactNode} extraFields - Ek form alanları (ör. şube seçimi)
  */
 export default function BulkImportModal({ title, description, templateColumns, onUpload, onClose, extraFields }) {
   const [file, setFile] = useState(null);

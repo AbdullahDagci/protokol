@@ -9,8 +9,6 @@ const cron = require('node-cron');
 const logger = require('./config/logger');
 const { prisma } = require('./config/database');
 const { initRedis, getRedis } = require('./config/redis');
-const { HikvisionPollingService } = require('./services/hikvision.service');
-const { SubscriptionCronService } = require('./services/subscription-cron.service');
 const { SystemLogService } = require('./services/systemLog.service');
 
 const path = require('path');
@@ -55,13 +53,13 @@ app.use(helmet({
       scriptSrc: ["'self'", "'unsafe-inline'"], // React inline script handlerlar için
       styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
       fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
-      imgSrc: ["'self'", 'data:', 'blob:', 'https:'], // kamera snapshot/İZİBİZ portal PDF linkleri
-      connectSrc: ["'self'", 'ws:', 'wss:'], // Socket.IO + serial bridge WS
+      imgSrc: ["'self'", 'data:', 'blob:'], // kamera snapshot / ANPR fotoğrafları
+      connectSrc: ["'self'", 'ws:', 'wss:'], // Socket.IO
       mediaSrc: ["'self'", 'blob:'],
-      frameSrc: ["'self'", 'https://*.halkbank.com.tr', 'https://*.asseco-see.com.tr'], // 3D Secure iframe
+      frameSrc: ["'self'"],
       objectSrc: ["'none'"],
       baseUri: ["'self'"],
-      formAction: ["'self'", 'https://*.halkbank.com.tr', 'https://*.asseco-see.com.tr'], // bankaya POST
+      formAction: ["'self'"],
     },
   },
   frameguard: { action: 'deny' }, // X-Frame-Options: DENY — clickjacking koruması
@@ -96,16 +94,7 @@ app.use('/api/', rateLimit({
   keyGenerator: (req) => stripPort(req.ip),
   message: { error: 'Çok fazla istek — lütfen biraz bekleyin' },
 }));
-// ANPR endpoint'i kameralardan yoğun trafik alabilir — ayrı limit
-app.use('/api/hikvision/anpr-event', rateLimit({
-  windowMs: 60 * 1000,
-  max: 600,               // Kameralar dakikada çok istek gönderebilir
-  standardHeaders: true,
-  legacyHeaders: false,
-  keyGenerator: (req) => stripPort(req.ip),
-}));
-
-app.use(express.json({ limit: '10mb' })); // ANPR image'ları için yeterli, 50mb gereksiz
+app.use(express.json({ limit: '10mb' })); // desktop sync ANPR fotoğrafları (base64) için
 app.use(express.urlencoded({ extended: true }));
 
 // Socket.IO'yu request'lere ekle
@@ -121,216 +110,15 @@ app.use('/uploads', express.static(process.env.UPLOAD_DIR || 'uploads'));
 app.use('/api/auth', require('./routes/auth.routes'));
 app.use('/api/branches', require('./routes/branch.routes'));
 app.use('/api/vehicles', require('./routes/vehicle.routes'));
-app.use('/api/subscribers', require('./routes/subscriber.routes'));
-app.use('/api/tariffs', require('./routes/tariff.routes'));
-app.use('/api/payments', require('./routes/payment.routes'));
 app.use('/api/hikvision', require('./routes/hikvision.routes'));
 app.use('/api/free-plates', require('./routes/freePlate.routes'));
 app.use('/api/institutions', require('./routes/institution.routes'));
 app.use('/api/blacklist', require('./routes/blacklist.routes'));
-app.use('/api/exemption-types', require('./routes/exemptionType.routes'));
 app.use('/api/gates', require('./routes/gate.routes'));
-app.use('/api/car-wash', require('./routes/carWash.routes'));
 app.use('/api/dashboard', require('./routes/dashboard.routes'));
 app.use('/api/logs', require('./routes/log.routes'));
 app.use('/api/sync', require('./routes/sync.routes'));
-app.use('/api/control-center', require('./routes/controlCenter.routes'));
-app.use('/api/mobile', require('./routes/mobile.routes'));
-app.use('/api/subscription-registration', require('./routes/subscription-registration.routes'));
-app.use('/api/shifts', require('./routes/shift.routes'));
 app.use('/api/health', require('./routes/health.routes'));
-const smsTemplateModule = require('./routes/smsTemplate.routes');
-app.use('/api/sms-templates', smsTemplateModule.router);
-app.use('/api/bulk-sms', require('./routes/bulkSms.routes'));
-// Sistem SMS şablonlarını seed et (idempotent)
-smsTemplateModule.seedSystemTemplates().catch(() => {});
-app.use('/api/invoices', require('./routes/invoice.routes'));
-
-// Fatura görüntüleme (SMS/e-posta linki — UUID ile erişim)
-const invoiceViewLimiter = require('express-rate-limit')({
-  windowMs: 15 * 60 * 1000, // 15 dakika
-  max: 30, // IP başına 30 istek
-  standardHeaders: true,
-  legacyHeaders: false,
-});
-app.get('/fatura/:id', invoiceViewLimiter, async (req, res) => {
-  try {
-    // UUID format doğrulaması (tahmin-brute-force koruması)
-    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!uuidRegex.test(req.params.id)) {
-      return res.status(400).send('<html><body style="font-family:sans-serif;text-align:center;padding:60px"><h2>Geçersiz fatura bağlantısı</h2></body></html>');
-    }
-    const invoice = await prisma.invoice.findUnique({
-      where: { id: req.params.id },
-      include: {
-        branch: { select: { name: true } },
-        payment: {
-          select: {
-            paymentMethod: true, paidAt: true,
-            vehicleLog: { select: { plateNumber: true, entryTime: true, exitTime: true, duration: true } },
-            subscriber: { select: { plateNumber: true, name: true } },
-          },
-        },
-      },
-    });
-    if (!invoice || invoice.status === 'CANCELLED') {
-      return res.status(404).send('<html><body style="font-family:sans-serif;text-align:center;padding:60px"><h2>Fatura bulunamadı</h2><p>Bu fatura mevcut değil veya iptal edilmiş olabilir.</p></body></html>');
-    }
-
-    const plate = invoice.payment?.vehicleLog?.plateNumber || invoice.payment?.subscriber?.plateNumber || '-';
-    const paidAt = invoice.payment?.paidAt ? new Date(invoice.payment.paidAt).toLocaleString('tr-TR') : new Date(invoice.createdAt).toLocaleString('tr-TR');
-    const entryTime = invoice.payment?.vehicleLog?.entryTime ? new Date(invoice.payment.vehicleLog.entryTime).toLocaleString('tr-TR') : '';
-    const exitTime = invoice.payment?.vehicleLog?.exitTime ? new Date(invoice.payment.vehicleLog.exitTime).toLocaleString('tr-TR') : '';
-    const duration = invoice.payment?.vehicleLog?.duration || '';
-
-    const html = `<!DOCTYPE html>
-<html lang="tr">
-<head>
-  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ParkNet e-Fatura — ${invoice.invoiceNumber}</title>
-  <style>
-    *{margin:0;padding:0;box-sizing:border-box}
-    body{font-family:'Segoe UI',system-ui,sans-serif;background:#f0f2f5;color:#1a1a2e;padding:20px}
-    .container{max-width:600px;margin:0 auto;background:#fff;border-radius:16px;box-shadow:0 4px 24px rgba(0,0,0,0.08);overflow:hidden}
-    .header{background:linear-gradient(135deg,#0ea5e9,#6366f1);color:#fff;padding:28px 32px;text-align:center}
-    .header h1{font-size:22px;font-weight:700;margin-bottom:4px}
-    .header p{font-size:13px;opacity:0.85}
-    .body{padding:28px 32px}
-    .invoice-no{text-align:center;margin-bottom:24px;padding:12px;background:#f8fafc;border-radius:10px;border:1px solid #e2e8f0}
-    .invoice-no span{font-size:20px;font-weight:700;font-family:'Courier New',monospace;color:#0ea5e9;letter-spacing:1px}
-    .row{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #f1f5f9;font-size:14px}
-    .row:last-child{border-bottom:none}
-    .row .label{color:#64748b;font-weight:500}
-    .row .value{font-weight:600;text-align:right}
-    .total-row{background:#f8fafc;padding:16px;border-radius:10px;margin-top:16px;display:flex;justify-content:space-between;align-items:center}
-    .total-row .label{font-size:16px;font-weight:600}
-    .total-row .value{font-size:24px;font-weight:800;color:#0ea5e9}
-    .footer{text-align:center;padding:20px 32px;border-top:1px solid #f1f5f9;color:#94a3b8;font-size:12px}
-    .print-btn{display:block;margin:20px auto 0;padding:10px 32px;background:#0ea5e9;color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer}
-    .print-btn:hover{background:#0284c7}
-    @media print{.print-btn{display:none !important}body{background:#fff;padding:0}.container{box-shadow:none}}
-  </style>
-</head>
-<body>
-  <div class="container">
-    <div class="header">
-      <h1>ParkNet e-Fatura</h1>
-      <p>${invoice.branch?.name || 'ParkNet'} — Otopark Yönetim Sistemi</p>
-    </div>
-    <div class="body">
-      <div class="invoice-no"><span>${invoice.invoiceNumber || '-'}</span></div>
-      <div class="row"><span class="label">Alıcı</span><span class="value">${invoice.buyerName || 'Muhtelif'}</span></div>
-      ${invoice.buyerTaxNo ? `<div class="row"><span class="label">VKN</span><span class="value">${invoice.buyerTaxNo}</span></div>` : ''}
-      ${invoice.buyerTcNo && invoice.buyerTcNo !== '11111111111' ? `<div class="row"><span class="label">TCKN</span><span class="value">${invoice.buyerTcNo}</span></div>` : ''}
-      <div class="row"><span class="label">Plaka</span><span class="value">${plate}</span></div>
-      <div class="row"><span class="label">Tarih</span><span class="value">${paidAt}</span></div>
-      ${entryTime ? `<div class="row"><span class="label">Giriş</span><span class="value">${entryTime}</span></div>` : ''}
-      ${exitTime ? `<div class="row"><span class="label">Çıkış</span><span class="value">${exitTime}</span></div>` : ''}
-      ${duration ? `<div class="row"><span class="label">Süre</span><span class="value">${duration} dk</span></div>` : ''}
-      <div class="row"><span class="label">Net Tutar</span><span class="value">₺${Number(invoice.amount).toFixed(2)}</span></div>
-      <div class="row"><span class="label">KDV (%${invoice.vatRate})</span><span class="value">₺${Number(invoice.vatAmount).toFixed(2)}</span></div>
-      <div class="total-row">
-        <span class="label">Toplam</span>
-        <span class="value">₺${Number(invoice.totalAmount).toFixed(2)}</span>
-      </div>
-      ${invoice.description ? `<div style="margin-top:16px;padding:10px;background:#f8fafc;border-radius:8px;font-size:13px;color:#64748b">${invoice.description}</div>` : ''}
-      <button class="print-btn" onclick="window.print()">🖨️ Yazdır</button>
-    </div>
-    <div class="footer">
-      Bu belge ParkNet Otopark Yönetim Sistemi tarafından oluşturulmuştur.<br>
-      Fatura No: ${invoice.invoiceNumber || '-'}
-    </div>
-  </div>
-</body>
-</html>`;
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(html);
-  } catch (err) {
-    logger.error(`[Fatura View] Hata: ${err.message}`);
-    res.status(500).send('<html><body style="font-family:sans-serif;text-align:center;padding:60px"><h2>Bir hata oluştu</h2></body></html>');
-  }
-});
-
-// Fatura XSLT önizleme (public — mobil uygulama için)
-app.get('/fatura-preview/:id', invoiceViewLimiter, async (req, res) => {
-  try {
-    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!uuidRegex.test(req.params.id)) {
-      return res.status(400).send('<html><body style="font-family:sans-serif;text-align:center;padding:60px"><h2>Geçersiz bağlantı</h2></body></html>');
-    }
-
-    const invoice = await prisma.invoice.findUnique({
-      where: { id: req.params.id },
-      select: { invoiceNumber: true, ublXml: true, status: true },
-    });
-
-    if (!invoice || invoice.status === 'CANCELLED') {
-      // UBL XML yoksa basit fatura görünümüne yönlendir
-      return res.redirect(`/fatura/${req.params.id}`);
-    }
-
-    if (!invoice.ublXml) {
-      return res.redirect(`/fatura/${req.params.id}`);
-    }
-
-    const xsltMatch = invoice.ublXml.match(/<cbc:EmbeddedDocumentBinaryObject[^>]*>([\s\S]*?)<\/cbc:EmbeddedDocumentBinaryObject>/);
-    if (!xsltMatch) {
-      return res.redirect(`/fatura/${req.params.id}`);
-    }
-
-    let xsltContent = Buffer.from(xsltMatch[1].trim(), 'base64').toString('utf-8');
-    xsltContent = xsltContent.replace(/<xsl:character-map[\s\S]*?<\/xsl:character-map>/g, '');
-    xsltContent = xsltContent.replace(/\s*use-character-maps="[^"]*"/g, '');
-    xsltContent = xsltContent.replace(/version="2\.0"/, 'version="1.0"');
-
-    const xmlB64 = Buffer.from(invoice.ublXml, 'utf-8').toString('base64');
-    const xsltB64 = Buffer.from(xsltContent, 'utf-8').toString('base64');
-
-    const html = `<!DOCTYPE html>
-<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>e-Fatura — ${invoice.invoiceNumber}</title>
-<style>
-  body { margin: 0; padding: 0; }
-  #loading { text-align: center; padding: 40px; font-family: sans-serif; color: #666; }
-  #error { text-align: center; padding: 40px; font-family: sans-serif; color: #dc2626; display: none; }
-</style>
-</head><body>
-<div id="loading">Fatura yükleniyor...</div>
-<div id="error"></div>
-<div id="output"></div>
-<script>
-(function() {
-  function decodeB64UTF8(b64) {
-    var bin = atob(b64);
-    var bytes = new Uint8Array(bin.length);
-    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return new TextDecoder('utf-8').decode(bytes);
-  }
-  try {
-    var parser = new DOMParser();
-    var xmlDoc = parser.parseFromString(decodeB64UTF8('${xmlB64}'), 'application/xml');
-    var xsltDoc = parser.parseFromString(decodeB64UTF8('${xsltB64}'), 'application/xml');
-    var processor = new XSLTProcessor();
-    processor.importStylesheet(xsltDoc);
-    var result = processor.transformToFragment(xmlDoc, document);
-    document.getElementById('loading').style.display = 'none';
-    document.getElementById('output').appendChild(result);
-  } catch(e) {
-    document.getElementById('loading').style.display = 'none';
-    document.getElementById('error').style.display = 'block';
-    document.getElementById('error').textContent = 'Fatura görüntülenemedi: ' + e.message;
-  }
-})();
-</script>
-</body></html>`;
-
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(html);
-  } catch (err) {
-    logger.error(`[Fatura Preview] ${err.message}`);
-    res.redirect(`/fatura/${req.params.id}`);
-  }
-});
 
 // Health check
 app.get('/api/health', async (req, res) => {
@@ -357,15 +145,19 @@ app.get('*', (req, res) => {
 
 // Error handler
 app.use((err, req, res, next) => {
-  logger.error(`${err.message}\n${err.stack}`);
-  res.status(err.status || 500).json({
-    error: process.env.NODE_ENV === 'production' ? 'Sunucu hatası' : err.message,
+  const status = err.status || err.statusCode || 500;
+  if (status >= 500) logger.error(`${err.message}
+${err.stack}`);
+  else logger.warn(`[${status}] ${req.method} ${req.originalUrl} — ${err.message} (${req.user?.email || req.user?.role || '-'})`);
+  // 4xx (ör. 403 şube erişimi) mesajı istemciye iletilir; 5xx ayrıntısı production'da gizlenir.
+  res.status(status).json({
+    error: status < 500 || process.env.NODE_ENV !== 'production' ? err.message : 'Sunucu hatası',
   });
 });
 
 // ========== SOCKET.IO ==========
-// JWT doğrulama middleware
-io.use((socket, next) => {
+// JWT doğrulama + kullanıcının aktifliği ve atanmış şubeleri DB'den (oda yetkileri bunlara göre)
+io.use(async (socket, next) => {
   const token = socket.handshake.auth?.token || socket.handshake.query?.token;
   if (!token) {
     return next(new Error('Yetkilendirme token\'ı gerekli'));
@@ -373,36 +165,27 @@ io.use((socket, next) => {
   try {
     const jwt = require('jsonwebtoken');
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    socket.user = decoded;
+    if (!decoded?.id || decoded.pending) return next(new Error('Geçersiz token'));
+    const user = await prisma.user.findUnique({
+      where: { id: decoded.id },
+      select: { id: true, email: true, name: true, role: true, isActive: true, branches: { select: { branchId: true } } },
+    });
+    if (!user || !user.isActive) return next(new Error('Hesap bulunamadı veya pasif'));
+    socket.user = { id: user.id, email: user.email, name: user.name, role: user.role, branchIds: user.branches.map((b) => b.branchId) };
     next();
   } catch (err) {
     return next(new Error('Geçersiz veya süresi dolmuş token'));
   }
 });
 
-// PushService'e io instance'ını ver
-try { const { PushService } = require('./services/push.service'); PushService.setIO(io); } catch (_) {}
+const socketCanAccessBranch = (socket, branchId) =>
+  socket.user?.role === 'ADMIN' || (!!branchId && (socket.user?.branchIds || []).includes(branchId));
 
 io.on('connection', (socket) => {
-  const userLabel = socket.user?.type === 'mobile' ? `mobile:${socket.user.phone}` : (socket.user?.email || 'unknown');
-  logger.info(`Socket bağlandı: ${socket.id} (${userLabel})`);
-
-  // Mobil kullanıcı — kendi odasına otomatik katıl
-  if (socket.user?.type === 'mobile' && socket.user?.id) {
-    socket.join(`mobile:${socket.user.id}`);
-    logger.info(`Socket ${socket.id} -> mobile:${socket.user.id} odasına katıldı`);
-  }
-
-  // Mobil kullanıcı plaka odalarına katılma
-  socket.on('join-mobile', (data) => {
-    if (socket.user?.type === 'mobile' && socket.user?.id) {
-      socket.join(`mobile:${socket.user.id}`);
-    }
-  });
+  logger.info(`Socket bağlandı: ${socket.id} (${socket.user?.email || 'unknown'})`);
 
   socket.on('join-branch', (branchId) => {
-    // Authorization: non-admin kullanıcılar sadece kendi şubesine katılabilir
-    if (socket.user.role !== 'ADMIN' && socket.user.branchId && socket.user.branchId !== branchId) {
+    if (!socketCanAccessBranch(socket, branchId)) {
       socket.emit('error', { message: 'Bu şubeye erişim yetkiniz yok' });
       return;
     }
@@ -415,74 +198,24 @@ io.on('connection', (socket) => {
   });
 
   socket.on('join-gate', async (gateId) => {
-    // Authorization: gate'in branch'ine erişimi kontrol et
-    if (socket.user.role !== 'ADMIN' && socket.user.branchId) {
-      try {
-        const gate = await prisma.gate.findUnique({ where: { id: gateId }, select: { branchId: true } });
-        if (gate && gate.branchId !== socket.user.branchId) {
-          socket.emit('error', { message: 'Bu kapıya erişim yetkiniz yok' });
-          return;
-        }
-      } catch (err) {
-        logger.error(`[Socket] Gate auth hatası: ${err.message}`);
+    try {
+      const gate = await prisma.gate.findUnique({ where: { id: gateId }, select: { branchId: true } });
+      if (!gate || !socketCanAccessBranch(socket, gate.branchId)) {
+        socket.emit('error', { message: 'Bu kapıya erişim yetkiniz yok' });
+        return;
       }
+      socket.join(`gate:${gateId}`);
+      logger.debug(`Socket ${socket.id} -> gate:${gateId} odasına katıldı`);
+    } catch (err) {
+      logger.error(`[Socket] Gate auth hatası: ${err.message}`);
     }
-    socket.join(`gate:${gateId}`);
-    logger.debug(`Socket ${socket.id} -> gate:${gateId} odasına katıldı`);
   });
 
   socket.on('leave-gate', (gateId) => {
     socket.leave(`gate:${gateId}`);
   });
 
-  // Kontrol Merkezi — tüm şubeleri izle (sadece ADMIN, MANAGER, OPERATOR)
-  socket.on('join-control-center', async () => {
-    if (!['ADMIN', 'MANAGER', 'OPERATOR'].includes(socket.user.role)) {
-      socket.emit('error', { message: 'Kontrol merkezine erişim yetkiniz yok' });
-      return;
-    }
-    socket.join('control-center');
-    try {
-      // ADMIN tüm şubelere, diğerleri sadece kendi şubesine
-      const whereClause = socket.user.role === 'ADMIN'
-        ? { isActive: true }
-        : { isActive: true, id: socket.user.branchId };
-      const branches = await prisma.branch.findMany({ where: whereClause, select: { id: true } });
-      branches.forEach(b => socket.join(`branch:${b.id}`));
-      logger.info(`[Kontrol Merkezi] ${socket.user?.name || socket.id} katıldı (${branches.length} şube)`);
-      socket.to('control-center').emit('control-center-presence', {
-        userId: socket.user?.id,
-        name: socket.user?.name,
-        action: 'joined',
-      });
-    } catch (err) {
-      logger.error(`[Kontrol Merkezi] Şube room join hatası: ${err.message}`);
-    }
-  });
-
-  socket.on('leave-control-center', () => {
-    socket.leave('control-center');
-    socket.to('control-center').emit('control-center-presence', {
-      userId: socket.user?.id,
-      name: socket.user?.name,
-      action: 'left',
-    });
-    logger.debug(`[Kontrol Merkezi] ${socket.user?.name || socket.id} ayrıldı`);
-  });
-
   socket.on('disconnect', (reason) => {
-    // Tüm room'lardan temizle (phantom socket önleme)
-    const rooms = Array.from(socket.rooms);
-    rooms.forEach(room => {
-      if (room !== socket.id) socket.leave(room);
-    });
-
-    // Kontrol merkezinden ayrılma bildirimi
-    socket.to('control-center').emit('control-center-presence', {
-      userId: socket.user?.id,
-      name: socket.user?.name,
-      action: 'left',
-    });
     logger.debug(`Socket ayrıldı: ${socket.id} (${reason})`);
   });
 });
@@ -500,39 +233,12 @@ async function start() {
     await initRedis();
     logger.info('Redis bağlantısı başarılı');
 
-    // Hikvision kamera AlertStream (sadece kameralarla aynı ağdaysa)
-    if (process.env.ENABLE_ALERT_STREAM !== 'false') {
-      const hikvisionService = new HikvisionPollingService(io);
-      await hikvisionService.startPolling();
-      app.set('hikvisionService', hikvisionService);
-      logger.info('Hikvision ANPR polling başlatıldı');
-    } else {
-      logger.info('AlertStream devre dışı (ENABLE_ALERT_STREAM=false). HTTP Callback kullanılıyor.');
-    }
-
     // ─── Startup Recovery: Takılı araçları kurtar ───
     try {
       const { RecoveryService } = require('./services/recovery.service');
       const recovered = await RecoveryService.recoverStuckVehicles();
       if (recovered > 0) logger.info(`Startup recovery: ${recovered} takılı araç düzeltildi`);
     } catch (err) { logger.error(`Startup recovery hatası: ${err.message}`); }
-
-    // ─── Startup Reset: Tüm validatörlerde bekleyen zombie komutları temizle ───
-    // Önceki session'dan asılı kalmış "kart bekle" state'leri sıfırlanır
-    try {
-      const SerialBridgeClient = require('./services/serial-bridge-client.service');
-      const gates = await prisma.gate.findMany({
-        where: { isActive: true, serialBridgeUrl: { not: null } },
-        select: { serialBridgeUrl: true, branchId: true, name: true },
-      });
-      const uniqueUrls = [...new Set(gates.map(g => g.serialBridgeUrl).filter(Boolean))];
-      for (const url of uniqueUrls) {
-        SerialBridgeClient.disconnectCard(url).catch(() => {});
-      }
-      if (uniqueUrls.length > 0) {
-        logger.info(`Startup validator reset: ${uniqueUrls.length} validatöre disconnect-card gönderildi`);
-      }
-    } catch (err) { logger.warn(`Startup validator reset hatası: ${err.message}`); }
 
     // ─── Cron Jobs (Redis kilit mekanizmalı — çift çalışma engeli) ───
     // Kilit: önceki cron bitmeden aynı job tekrar başlamaz
@@ -564,42 +270,6 @@ async function start() {
         try { const r = getRedis(); await r.del(`cron:lock:${name}`); } catch {}
       }
     }
-
-    // Her gün 00:05'te süresi dolan abonelikleri kontrol et
-    cron.schedule('5 0 * * *', () => withCronLock('subscription-check', 300, async () => {
-      logger.info('Abonelik kontrol cron çalışıyor...');
-      await SubscriptionCronService.checkExpiringSubscriptions();
-    }));
-
-    // Her gün 09:00'da hatırlatma SMS'lerini gönder
-    cron.schedule('0 9 * * *', () => withCronLock('subscription-sms', 600, async () => {
-      logger.info('Abonelik hatırlatma SMS cron çalışıyor...');
-      await SubscriptionCronService.sendExpiryReminders();
-    }));
-
-    // Her 5 dakikada e-fatura retry ve durum sorgulama
-    cron.schedule('*/5 * * * *', () => withCronLock('invoice-retry', 240, async () => {
-      const { InvoiceService } = require('./services/invoice.service');
-      await InvoiceService.retryFailed();
-      await InvoiceService.pollPendingStatuses();
-    }));
-
-    // Her saat doluluk istatistiklerini cache'le
-    cron.schedule('0 * * * *', () => withCronLock('occupancy-cache', 120, async () => {
-      await SubscriptionCronService.cacheOccupancyStats();
-    }));
-
-    // Her 10 dakikada eski uyarıları otomatik kapat
-    cron.schedule('*/10 * * * *', () => withCronLock('alert-expire', 120, async () => {
-      const { AlertService } = require('./services/alert.service');
-      await AlertService.expireOldAlerts();
-    }));
-
-    // Her saat süresi dolan araç yıkama indirimlerini expire et
-    cron.schedule('30 * * * *', () => withCronLock('carwash-expire', 120, async () => {
-      const { CarWashService } = require('./services/car-wash.service');
-      await CarWashService.expireOldDiscounts();
-    }));
 
     // 30 günden eski ANPR fotoğraflarını sil (her gün 03:00'te)
     cron.schedule('0 3 * * *', () => withCronLock('snapshot-cleanup', 300, async () => {
@@ -662,59 +332,6 @@ async function start() {
     // Keep-alive açık — Hikvision kamera persistent bağlantı bekliyor
     server.keepAliveTimeout = 120000;   // 2 dakika idle bağlantı timeout
     server.headersTimeout = 125000;     // keepAliveTimeout'tan biraz büyük olmalı
-
-    // ========== WebSocket Bridge Proxy ==========
-    // HTTPS sayfadan ws:// validatöre direkt bağlanılamaz (mixed content)
-    // Bu proxy: wss://DOMAIN/ws/bridge/GATE_ID → ws://VALIDATÖR_IP:PORT
-    const WebSocket = require('ws');
-    const jwt = require('jsonwebtoken');
-    const wss = new WebSocket.Server({ noServer: true });
-
-    server.on('upgrade', async (req, socket, head) => {
-      const url = new URL(req.url, `http://${req.headers.host}`);
-      if (!url.pathname.startsWith('/ws/bridge/')) return;
-
-      // JWT doğrula
-      const token = url.searchParams.get('token');
-      if (!token) { socket.destroy(); return; }
-      try { jwt.verify(token, process.env.JWT_SECRET); } catch { socket.destroy(); return; }
-
-      const gateId = url.pathname.replace('/ws/bridge/', '');
-      if (!gateId) { socket.destroy(); return; }
-
-      // Gate'in serialBridgeUrl'ini al
-      const gate = await prisma.gate.findUnique({ where: { id: gateId }, select: { serialBridgeUrl: true } });
-      if (!gate?.serialBridgeUrl) { socket.destroy(); return; }
-
-      wss.handleUpgrade(req, socket, head, (clientWs) => {
-        // Validatöre bağlan
-        let bridgeWs;
-        try {
-          bridgeWs = new WebSocket(gate.serialBridgeUrl, { handshakeTimeout: 5000 });
-        } catch { clientWs.close(1011, 'Bridge bağlantı hatası'); return; }
-
-        bridgeWs.on('open', () => {
-          logger.info(`[WS Proxy] Bridge bağlandı: ${gateId} → ${gate.serialBridgeUrl}`);
-        });
-
-        // İki yönlü veri aktarımı
-        clientWs.on('message', (data) => {
-          if (bridgeWs.readyState === WebSocket.OPEN) bridgeWs.send(data);
-        });
-        bridgeWs.on('message', (data) => {
-          if (clientWs.readyState === WebSocket.OPEN) clientWs.send(data);
-        });
-
-        // Kapanış
-        clientWs.on('close', () => { try { bridgeWs.close(); } catch {} });
-        bridgeWs.on('close', () => { try { clientWs.close(); } catch {} });
-        bridgeWs.on('error', (err) => {
-          logger.warn(`[WS Proxy] Bridge hatası (${gateId}): ${err.message}`);
-          try { clientWs.close(1011, 'Bridge hatası'); } catch {}
-        });
-        clientWs.on('error', () => { try { bridgeWs.close(); } catch {} });
-      });
-    });
 
     server.listen(PORT, () => {
       logger.info(`

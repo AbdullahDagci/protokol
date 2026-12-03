@@ -3,11 +3,10 @@ import api from '../utils/api';
 import DataTable from '../components/DataTable';
 
 const CATEGORY_LABELS = {
-  PAYMENT: 'Ödeme', KENTKART: 'Kent Kart', VEHICLE: 'Araç', SUBSCRIBER: 'Abonelik', SYSTEM: 'Sistem',
+  VEHICLE: 'Araç', BLACKLIST: 'Kara Liste', SYSTEM: 'Sistem',
 };
 const CATEGORY_COLORS = {
-  PAYMENT: 'var(--accent-green)', KENTKART: 'var(--accent-orange)', VEHICLE: 'var(--accent-cyan)',
-  SUBSCRIBER: 'var(--accent-purple, #a78bfa)', SYSTEM: 'var(--text-muted)',
+  VEHICLE: 'var(--accent-cyan)', BLACKLIST: 'var(--accent-red)', SYSTEM: 'var(--text-muted)',
 };
 const LEVEL_COLORS = { INFO: 'var(--accent-cyan)', WARN: 'var(--accent-orange)', ERROR: 'var(--accent-red)' };
 

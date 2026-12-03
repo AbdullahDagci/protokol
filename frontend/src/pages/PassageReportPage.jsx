@@ -12,7 +12,6 @@ const STATUS_META = {
   EXITED: { label: 'Çıktı', cls: 'expired' },
   CANCELLED: { label: 'İptal', cls: 'expired' },
   EXITING: { label: 'Çıkıyor', cls: 'active' },
-  PAYMENT_PENDING: { label: 'Ödeme Bekliyor', cls: 'active' },
   ENTRY_PENDING: { label: 'Giriş Bekliyor', cls: 'active' },
 };
 

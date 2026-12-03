@@ -31,7 +31,6 @@ async function main() {
         district: b.district,
         capacity: b.capacity,
         isActive: true,
-        paymentEnabled: true,
       },
     });
 
@@ -40,7 +39,6 @@ async function main() {
         branchId: branch.id,
         name: `${b.name} - Ana Kapı`,
         isActive: true,
-        serialBridgeUrl: `ws://${ipBase}.50:4000`,
       },
     });
 

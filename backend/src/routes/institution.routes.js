@@ -2,8 +2,9 @@ const router = require('express').Router();
 const { prisma } = require('../config/database');
 const { authenticate, authorize } = require('../middleware/auth');
 
-// Kurum ve sirketler global referans verisidir (sube-izole DEGIL); tum subeler ortak listeyi kullanir.
-// Yazma islemleri ADMIN/MANAGER ile sinirli.
+// Kurum ve şirketler tüm şubelerin ortak kullandığı global referans verisidir.
+// Bir şubenin kullanıcısı diğer şubeleri etkileyemesin diye yazma işlemleri yalnız ADMIN'e açıktır;
+// diğer roller listeyi okuyabilir (izinli plaka formundaki kurum/şirket seçimi için).
 
 // Kurumlari listele (aktif) — istege bagli sirketleriyle birlikte
 router.get('/', authenticate, async (req, res, next) => {
@@ -32,7 +33,7 @@ router.get('/:id/companies', authenticate, async (req, res, next) => {
 });
 
 // Yeni kurum ekle
-router.post('/', authenticate, authorize('ADMIN', 'MANAGER'), async (req, res, next) => {
+router.post('/', authenticate, authorize('ADMIN'), async (req, res, next) => {
   try {
     const name = (req.body.name || '').trim();
     if (!name) return res.status(400).json({ error: 'Kurum adı gerekli' });
@@ -50,7 +51,7 @@ router.post('/', authenticate, authorize('ADMIN', 'MANAGER'), async (req, res, n
 });
 
 // Kurum güncelle
-router.put('/:id', authenticate, authorize('ADMIN', 'MANAGER'), async (req, res, next) => {
+router.put('/:id', authenticate, authorize('ADMIN'), async (req, res, next) => {
   try {
     const data = {};
     if (req.body.name !== undefined) data.name = String(req.body.name).trim();
@@ -61,7 +62,7 @@ router.put('/:id', authenticate, authorize('ADMIN', 'MANAGER'), async (req, res,
 });
 
 // Kurum sil (soft delete) — bagli sirketler de pasiflenir
-router.delete('/:id', authenticate, authorize('ADMIN', 'MANAGER'), async (req, res, next) => {
+router.delete('/:id', authenticate, authorize('ADMIN'), async (req, res, next) => {
   try {
     await prisma.$transaction([
       prisma.company.updateMany({ where: { institutionId: req.params.id }, data: { isActive: false } }),
@@ -72,7 +73,7 @@ router.delete('/:id', authenticate, authorize('ADMIN', 'MANAGER'), async (req, r
 });
 
 // Kuruma sirket ekle
-router.post('/:id/companies', authenticate, authorize('ADMIN', 'MANAGER'), async (req, res, next) => {
+router.post('/:id/companies', authenticate, authorize('ADMIN'), async (req, res, next) => {
   try {
     const name = (req.body.name || '').trim();
     if (!name) return res.status(400).json({ error: 'Şirket adı gerekli' });
@@ -94,7 +95,7 @@ router.post('/:id/companies', authenticate, authorize('ADMIN', 'MANAGER'), async
 });
 
 // Sirket guncelle
-router.put('/companies/:companyId', authenticate, authorize('ADMIN', 'MANAGER'), async (req, res, next) => {
+router.put('/companies/:companyId', authenticate, authorize('ADMIN'), async (req, res, next) => {
   try {
     const data = {};
     if (req.body.name !== undefined) data.name = String(req.body.name).trim();
@@ -105,7 +106,7 @@ router.put('/companies/:companyId', authenticate, authorize('ADMIN', 'MANAGER'),
 });
 
 // Sirket sil (soft delete)
-router.delete('/companies/:companyId', authenticate, authorize('ADMIN', 'MANAGER'), async (req, res, next) => {
+router.delete('/companies/:companyId', authenticate, authorize('ADMIN'), async (req, res, next) => {
   try {
     await prisma.company.update({ where: { id: req.params.companyId }, data: { isActive: false } });
     res.json({ message: 'Şirket silindi' });

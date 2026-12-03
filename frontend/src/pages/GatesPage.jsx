@@ -10,7 +10,7 @@ export default function GatesPage() {
   const [filterBranch, setFilterBranch] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [editingGate, setEditingGate] = useState(null);
-  const [form, setForm] = useState({ branchId: '', name: '', serialBridgeUrl: '' });
+  const [form, setForm] = useState({ branchId: '', name: '' });
   const notify = useNotification();
 
   useEffect(() => { loadData(); }, []);
@@ -23,20 +23,20 @@ export default function GatesPage() {
 
   const openAddModal = () => {
     setEditingGate(null);
-    setForm({ branchId: '', name: '', serialBridgeUrl: '' });
+    setForm({ branchId: '', name: '' });
     setShowModal(true);
   };
 
   const openEditModal = (gate) => {
     setEditingGate(gate);
-    setForm({ branchId: gate.branchId || '', name: gate.name || '', serialBridgeUrl: gate.serialBridgeUrl || '' });
+    setForm({ branchId: gate.branchId || '', name: gate.name || '' });
     setShowModal(true);
   };
 
   const closeModal = () => {
     setShowModal(false);
     setEditingGate(null);
-    setForm({ branchId: '', name: '', serialBridgeUrl: '' });
+    setForm({ branchId: '', name: '' });
   };
 
   const handleSave = async () => {
@@ -89,7 +89,6 @@ export default function GatesPage() {
                 <th style={{ padding: '10px 14px', textAlign: 'left', fontWeight: 600 }}>Kapı Adı</th>
                 <th style={{ padding: '10px 14px', textAlign: 'left', fontWeight: 600 }}>Şube</th>
                 <th style={{ padding: '10px 14px', textAlign: 'center', fontWeight: 600 }}>Kameralar</th>
-                <th style={{ padding: '10px 14px', textAlign: 'left', fontWeight: 600 }}>Serial Bridge</th>
                 <th style={{ padding: '10px 14px', textAlign: 'center', fontWeight: 600 }}>Operatörler</th>
                 <th style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 600 }}>İşlem</th>
               </tr>
@@ -97,7 +96,7 @@ export default function GatesPage() {
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-muted)', fontSize: 13 }}>
+                  <td colSpan={5} style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-muted)', fontSize: 13 }}>
                     <DoorOpen size={28} style={{ opacity: 0.3, marginBottom: 8, display: 'block', margin: '0 auto 8px' }} />
                     Kapı bulunamadı
                   </td>
@@ -129,9 +128,6 @@ export default function GatesPage() {
                           ))}
                         </div>
                       ) : <span style={{ color: 'var(--text-muted)' }}>-</span>}
-                    </td>
-                    <td style={{ padding: '12px 14px', fontSize: 11, color: gate.serialBridgeUrl ? 'var(--accent-cyan)' : 'var(--text-muted)', fontFamily: 'monospace' }}>
-                      {gate.serialBridgeUrl || 'Tanımsız'}
                     </td>
                     <td style={{ padding: '12px 14px', textAlign: 'center', fontSize: 12 }}>
                       {gate.users?.length > 0 ? (
@@ -187,11 +183,6 @@ export default function GatesPage() {
               <div className="form-group">
                 <label>Kapı Adı</label>
                 <input className="form-input" placeholder="Kapı A" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-              </div>
-              <div className="form-group">
-                <label>Serial Bridge URL</label>
-                <input className="form-input" placeholder="ws://192.168.1.50:4000" value={form.serialBridgeUrl} onChange={(e) => setForm({ ...form, serialBridgeUrl: e.target.value })} />
-                <small style={{ color: 'var(--text-muted)', fontSize: 11 }}>Validatör bilgisayarının IP adresi ve portu</small>
               </div>
             </div>
             <div className="modal-footer">

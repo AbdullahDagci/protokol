@@ -1,16 +1,26 @@
 const router = require('express').Router();
 const { prisma } = require('../config/database');
-const { authenticate, authorize, enforceBranch } = require('../middleware/auth');
+const { authenticate, authorize, enforceBranch, branchFilter, assertBranchAccess, isUnrestricted } = require('../middleware/auth');
+
+// Kara liste şube izolasyonu: branchId=null (global) kayıtlar yalnız ADMIN tarafından görülür/yönetilir;
+// diğer roller yalnız atanmış şubelerinin kayıtlarıyla çalışır.
+function assertItemAccess(req, branchId) {
+  if (branchId) return assertBranchAccess(req, branchId);
+  if (!isUnrestricted(req.user)) {
+    const e = new Error('Global kara liste kayıtlarını yalnız admin yönetebilir');
+    e.status = 403;
+    throw e;
+  }
+}
 const { SystemLogService } = require('../services/systemLog.service');
 const logger = require('../config/logger');
 
 // Kara liste — listele
 router.get('/', authenticate, enforceBranch, async (req, res, next) => {
   try {
-    const { branchId, search, includeInactive } = req.query;
-    const where = {};
+    const { search, includeInactive } = req.query;
+    const where = { ...branchFilter(req) };
     if (!includeInactive) where.isActive = true;
-    if (branchId) where.branchId = branchId;
     if (search) {
       where.OR = [
         { plateNumber: { contains: search.replace(/\s/g, ''), mode: 'insensitive' } },
@@ -48,6 +58,7 @@ router.post('/', authenticate, authorize('ADMIN', 'MANAGER', 'OPERATOR'), async 
       return res.status(400).json({ error: 'Plaka ve sebep zorunlu' });
     }
 
+    assertItemAccess(req, branchId || null);
     const normalized = plateNumber.toUpperCase().replace(/\s/g, '').trim();
 
     // Aynı plaka aynı kapsamda zaten aktif mi
@@ -90,9 +101,15 @@ router.post('/', authenticate, authorize('ADMIN', 'MANAGER', 'OPERATOR'), async 
 router.put('/:id', authenticate, authorize('ADMIN', 'MANAGER', 'OPERATOR'), async (req, res, next) => {
   try {
     const { plateNumber, branchId, reason, notes } = req.body;
+    const before = await prisma.blacklistedPlate.findUnique({ where: { id: req.params.id }, select: { branchId: true } });
+    if (!before) return res.status(404).json({ error: 'Kayıt bulunamadı' });
+    assertItemAccess(req, before.branchId);
     const data = {};
     if (plateNumber !== undefined) data.plateNumber = plateNumber.toUpperCase().replace(/\s/g, '').trim();
-    if (branchId !== undefined) data.branchId = branchId || null;
+    if (branchId !== undefined) {
+      assertItemAccess(req, branchId || null);
+      data.branchId = branchId || null;
+    }
     if (reason !== undefined) data.reason = reason;
     if (notes !== undefined) data.notes = notes || null;
 
@@ -118,6 +135,7 @@ router.delete('/:id', authenticate, authorize('ADMIN', 'MANAGER', 'OPERATOR'), a
   try {
     const existing = await prisma.blacklistedPlate.findUnique({ where: { id: req.params.id } });
     if (!existing) return res.status(404).json({ error: 'Kayıt bulunamadı' });
+    assertItemAccess(req, existing.branchId);
 
     await prisma.blacklistedPlate.update({
       where: { id: req.params.id },
@@ -143,7 +161,8 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 *
 router.post('/bulk-import', authenticate, authorize('ADMIN', 'MANAGER', 'OPERATOR'), upload.single('file'), async (req, res, next) => {
   try {
     if (!req.file) return res.status(400).json({ error: 'Dosya gerekli' });
-    const { branchId } = req.body; // opsiyonel — boş ise global
+    const { branchId } = req.body; // boş ise global (yalnız admin)
+    assertItemAccess(req, branchId || null);
 
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(req.file.buffer);
