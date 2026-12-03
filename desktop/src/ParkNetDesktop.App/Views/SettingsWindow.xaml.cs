@@ -216,6 +216,43 @@ public partial class SettingsWindow : Window
     }
 
     // ====== GENEL ======
+
+    /// <summary>
+    /// Şubeyi değiştir: Admin şifresi sunucuda doğrulanır, şube sunucudaki listeden seçilir, uygulama yeniden başlar.
+    /// Gönderilmemiş geçiş kaydı varken izin verilmez — kayıtlar ait oldukları şubeyle gönderilir ve şube bu PC'den
+    /// kalkınca gönderilemez hale gelir.
+    /// </summary>
+    private async void ChangeBranch_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn) btn.IsEnabled = false;
+        try
+        {
+            ShowStatus("Gönderilmemiş kayıtlar kontrol ediliyor...", success: true);
+            var pending = (await _db.GetUnsyncedVehicleLogsAsync()).Count;
+            if (pending > 0)
+            {
+                await _sync.CheckOnlineAsync();
+                await _sync.PushTransactionsAsync();
+                pending = (await _db.GetUnsyncedVehicleLogsAsync()).Count;
+            }
+            if (pending > 0)
+            {
+                ShowStatus($"✗ Gönderilmemiş {pending} kayıt var — şube değiştirilemez", success: false);
+                MessageBox.Show(this,
+                    $"Merkeze gönderilmemiş {pending} geçiş kaydı var.\n\nŞube değiştirilirse bu kayıtlar gönderilemez. " +
+                    "İnternet bağlantısını kontrol edin, kayıtlar gönderildikten sonra tekrar deneyin.",
+                    "Şube değiştirilemez", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            ShowStatus("", success: true);
+
+            var dlg = new BranchSetupWindow(App.GetService<BranchSetupService>(), _branchId) { Owner = this };
+            if (dlg.ShowDialog() == true) App.Restart();
+        }
+        catch (Exception ex) { ShowStatus($"✗ Şube değiştirme hatası: {ex.Message}", success: false); }
+        finally { if (sender is Button b) b.IsEnabled = true; }
+    }
+
     private void SaveGeneral_Click(object sender, RoutedEventArgs e)
     {
         var ips = GateCameraIpsBox.Text

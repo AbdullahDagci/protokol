@@ -65,7 +65,7 @@ Desktop sürümü, .NET 8 SDK + `vpk` kurulu herhangi bir PC'de çıkarılabilir
    ```
 4. Sürüm numarası `.csproj` dosyasında değişti; geliştirme PC'sinde commit + push yapın.
 
-Şube bilgisayarları açılışta güncellemeyi otomatik indirir.
+Şube bilgisayarları güncellemeyi **kendiliğinden kurmaz**. Uygulama açılışta ve 30 dakikada bir yeni sürüm olup olmadığına bakar; varsa ana ekranın sağ altında "Yeni versiyon mevcut" düğmesi çıkar. Operatör düğmeye basınca sürüm indirilir, kurulur ve uygulama yeniden başlar.
 
 **Delta paketleri:** Küçük fark paketi (delta) için önceki sürümün `*-full.nupkg` dosyası, sürümü çıkaran PC'nin `desktop\releases\` klasöründe olmalı. Bu klasörü silmeyin ve sürümleri hep aynı PC'den çıkarın. Önceki full paket yoksa betik full paketi (~170 MB) de yüklemeye ekler; şube PC'leri o sürümü tam indirir. Bir sonraki sürümden itibaren yine delta çalışır.
 

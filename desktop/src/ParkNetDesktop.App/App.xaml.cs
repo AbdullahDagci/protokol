@@ -117,6 +117,16 @@ public partial class App : Application
         }
         catch (Exception ex) { Log.Warning(ex, "[Startup] Seed hatası"); }
 
+        // İlk kurulum: bu PC'de şube tanımlı değilse önce şube kurulumu (Admin şifresi → şube seçimi).
+        // Seçim ayar dosyasına yazılır; servisler config'i açılışta okuduğu için uygulama yeniden başlatılır.
+        if (GetService<BranchContext>().AllBranches.Count == 0)
+        {
+            var setup = new BranchSetupWindow(GetService<BranchSetupService>());
+            if (setup.ShowDialog() == true) Restart();
+            else Shutdown();
+            return;
+        }
+
         // Önce login penceresi
         var login = GetService<LoginWindow>();
         var ok = login.ShowDialog();
@@ -131,8 +141,17 @@ public partial class App : Application
         ShutdownMode = ShutdownMode.OnMainWindowClose;
         main.Show();
 
-        // Arka planda otomatik güncelleme kontrolü (yeni sürümü indirir; kapanışta uygulanır) — operasyonu bölmez.
-        _ = GetService<UpdateService>().CheckAndDownloadAsync();
+        // Arka planda yalnızca yeni sürüm KONTROLÜ (indirmez/kurmaz). Yeni sürüm varsa ana ekranda
+        // "Yeni versiyon mevcut" butonu çıkar; güncelleme kullanıcı basınca yapılır.
+        GetService<UpdateService>().StartBackgroundChecks();
+    }
+
+    /// <summary>Uygulamayı kapatıp yeniden başlatır (ayar dosyası değişikliklerinin etkin olması için).</summary>
+    public static void Restart()
+    {
+        var exe = System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName;
+        if (!string.IsNullOrEmpty(exe)) System.Diagnostics.Process.Start(exe);
+        Current.Shutdown();
     }
 
     /// <summary>
@@ -168,6 +187,7 @@ public partial class App : Application
         services.AddSingleton<BranchContext>();
         services.AddSingleton<GateContext>();
         services.AddSingleton<AppSettingsService>();
+        services.AddSingleton<BranchSetupService>();
         services.AddSingleton<LocalDb>();
         services.AddSingleton<ApiClient>();
         services.AddSingleton<AuthService>();
@@ -194,9 +214,6 @@ public partial class App : Application
 
     protected override async void OnExit(ExitEventArgs e)
     {
-        // İndirilen güncelleme varsa kapanışta uygula (Host durdurulmadan önce — servis hâlâ erişilebilir).
-        try { GetService<UpdateService>().ApplyPendingOnExit(); } catch { }
-
         if (Host is not null)
         {
             await Host.StopAsync(TimeSpan.FromSeconds(5));

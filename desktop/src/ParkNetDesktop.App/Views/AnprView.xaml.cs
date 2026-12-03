@@ -47,6 +47,8 @@ public partial class AnprView : UserControl
 
         Loaded += async (_, _) =>
         {
+            _updates.AvailabilityChanged += OnUpdateAvailabilityChanged;
+            RefreshUpdateButton();
             _notify.Notified += OnNotified;
             await _cameraSvc.RefreshAsync();
             ApplyCameras();
@@ -60,6 +62,7 @@ public partial class AnprView : UserControl
 
         Unloaded += (_, _) =>
         {
+            _updates.AvailabilityChanged -= OnUpdateAvailabilityChanged;
             _notify.Notified -= OnNotified;
             if (ToastPopup is not null) { ToastPopup.IsOpen = false; ToastHost.Children.Clear(); }
             _refreshTimer?.Stop();
@@ -406,6 +409,44 @@ public partial class AnprView : UserControl
 
     // Üst aksiyon butonları — modal pencere olarak aç
     private void Quick_FreePlates(object s, RoutedEventArgs e)  => ShowModule(new FreePlatesView(), "İzinli Plakalar");
+
+    // ====== GÜNCELLEME ======
+    private readonly UpdateService _updates = App.GetService<UpdateService>();
+
+    private void OnUpdateAvailabilityChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(RefreshUpdateButton);
+
+    private void RefreshUpdateButton()
+    {
+        var ver = _updates.AvailableVersion;
+        UpdateButton.Content = $"⬆ Yeni versiyon mevcut (v{ver})";
+        UpdateButton.Visibility = ver is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>Güncelleme yalnız buradan başlar: indir → kur → uygulamayı yeniden başlat.</summary>
+    private async void Update_Click(object sender, RoutedEventArgs e)
+    {
+        var ver = _updates.AvailableVersion;
+        if (ver is null) return;
+        var r = MessageBox.Show(Window.GetWindow(this),
+            $"v{ver} indirilip kurulacak ve uygulama yeniden başlatılacak.\n\nDevam edilsin mi?",
+            "Güncelleme", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (r != MessageBoxResult.Yes) return;
+
+        UpdateButton.IsEnabled = false;
+        UpdateButton.Content = "Güncelleniyor…";
+        try
+        {
+            await _updates.UpdateAndRestartAsync();   // başarılıysa süreç burada kapanır
+        }
+        catch (Exception ex)
+        {
+            UpdateButton.IsEnabled = true;
+            RefreshUpdateButton();
+            MessageBox.Show(Window.GetWindow(this),
+                $"Güncelleme yapılamadı, uygulama mevcut sürümle çalışmaya devam ediyor.\n\n{ex.Message}",
+                "Güncelleme", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
 
     private void ShowModule(System.Windows.Controls.UserControl view, string title)
     {

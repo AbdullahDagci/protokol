@@ -66,6 +66,15 @@ if (Test-Path $objDir) { Remove-Item $objDir -Recurse -Force }   # temiz restore
 dotnet publish $csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o $publishDir
 if ($LASTEXITCODE -ne 0) { throw "Publish basarisiz" }
 
+# Paket SUBESIZ cikar: yeni PC'de ilk acilista sube kurulum sihirbazi (Admin sifresi -> sube secimi) calisir.
+# Gelistirme PC'sindeki appsettings.json'da sube/kapi tanimli olsa bile pakete girmez.
+# (Kurulu PC'ler etkilenmez: onlarin ayari %APPDATA%'dadir, guncelleme ile degismez.)
+$pubSettings = Join-Path $publishDir "appsettings.json"
+$pubCfg = Get-Content $pubSettings -Raw -Encoding UTF8 | ConvertFrom-Json
+$pubCfg.Branches = @()
+if ($pubCfg.Gate) { $pubCfg.Gate.Id = ""; $pubCfg.Gate.Name = ""; $pubCfg.Gate.CameraIps = @() }
+[System.IO.File]::WriteAllText($pubSettings, ($pubCfg | ConvertTo-Json -Depth 10))
+
 $prevFulls = @(Get-ChildItem $releasesDir -Filter "*-full.nupkg" -ErrorAction SilentlyContinue)
 if (-not $prevFulls) {
     Write-Host "!! releases klasorunde onceki full paket yok - DELTA uretilemez. Full paket de yuklemeye eklenecek." -ForegroundColor Yellow

@@ -106,8 +106,13 @@
                     <Run Text="Backend:" Foreground="{DynamicResource TextMuted}"/>
                     <Run x:Name="ApiStatusText" Text="—"  Foreground="{DynamicResource TextMuted}" FontWeight="Bold"/>
                 </TextBlock>
-                <TextBlock x:Name="AppVersionText" DockPanel.Dock="Right" HorizontalAlignment="Right"
+                <TextBlock x:Name="AppVersionText" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center"
                            Foreground="{DynamicResource TextSecondary}" FontSize="11" Text="ParkNet Desktop"/>
+                <!-- Yeni sürüm varsa görünür; basınca indirir, kurar ve uygulamayı yeniden başlatır -->
+                <Button x:Name="UpdateButton" DockPanel.Dock="Right" Click="Update_Click" Visibility="Collapsed"
+                        Content="⬆ Yeni versiyon mevcut" Margin="0,0,12,0" Padding="10,3"
+                        Background="#16a34a" Foreground="White" BorderThickness="0"
+                        FontSize="11" FontWeight="Bold" Cursor="Hand"/>
                 <TextBlock/>
             </DockPanel>
         </Border>

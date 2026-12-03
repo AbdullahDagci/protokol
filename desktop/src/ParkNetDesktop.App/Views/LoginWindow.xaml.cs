@@ -14,6 +14,7 @@ public partial class LoginWindow : Window
         InitializeComponent();
         _vm = vm;
         DataContext = vm;
+        VersionText.Text = $"Sürüm v{System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "—"}";
         vm.LoginSucceeded += (_, _) => Dispatcher.Invoke(() => DialogResult = true);
         Loaded += (_, _) =>
         {

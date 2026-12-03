@@ -30,6 +30,7 @@ async function seed() {
     update: {},
     create: {
       email: 'admin@parknet.com.tr',
+      username: 'admin',
       password: adminPassword,
       name: 'Admin Yönetici',
       role: 'ADMIN',
@@ -105,6 +106,7 @@ async function seed() {
       update: {},
       create: {
         email,
+        username: `operator${i + 1}`,
         password: opPassword,
         name: `Operatör ${i + 1}`,
         role: 'OPERATOR',
@@ -118,8 +120,8 @@ async function seed() {
   console.log('  Seed tamamlandı!');
   console.log('═══════════════════════════════════════');
   console.log('\n  Giriş bilgileri:');
-  console.log('  Admin:    admin@parknet.com.tr / admin123');
-  console.log('  Operatör: operator1@parknet.com.tr / operator123');
+  console.log('  Admin:    admin (veya admin@parknet.com.tr) / admin123');
+  console.log('  Operatör: operator1 (veya operator1@parknet.com.tr) / operator123');
   console.log('');
 }
 

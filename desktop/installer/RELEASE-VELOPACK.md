@@ -4,8 +4,9 @@ Dağıtım/güncelleme artık **Velopack** (delta) ile. Eski Inno Setup (`ParkNe
 (ilk Velopack kurulumundan sonra terk edilebilir).
 
 ## Nasıl çalışır
-- App açılışta `appsettings.json → Update:FeedUrl` adresinden yeni sürüm kontrol eder, **yalnız delta** (~MB) indirir,
-  güncellemeyi **uygulama kapanırken** uygular (operasyonu bölmez). Sonraki açılış yeni sürümdür.
+- App açılışta ve 30 dakikada bir `appsettings.json → Update:FeedUrl` adresinden yeni sürüm **kontrol eder**; kendiliğinden
+  indirmez/kurmaz. Yeni sürüm varsa ana ekranın sağ altında "Yeni versiyon mevcut" düğmesi çıkar. Düğmeye basılınca
+  **yalnız delta** (~MB) indirilir, kurulur ve uygulama yeniden başlatılır.
 - Config (`appsettings.json`) artık **`%APPDATA%\ParkNetDesktop\appsettings.json`**'da — güncellemede KORUNUR
   (kurulum klasörü her update'te tümüyle değişir, config orada DEĞİL). İlk açılışta bundle'dan seed edilir.
 

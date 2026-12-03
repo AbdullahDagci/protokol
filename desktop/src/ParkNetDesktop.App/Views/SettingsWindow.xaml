@@ -98,13 +98,17 @@
                     <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="32,20">
                         <StackPanel MaxWidth="640" HorizontalAlignment="Left">
                             <TextBlock Text="ŞUBE" FontSize="14" FontWeight="Bold" Foreground="#60a5fa" Margin="0,0,0,4"/>
-                            <TextBlock Text="Bu PC'nin bağlı olduğu şube. Şube kimliği cloud admin tarafından yönetilir." Style="{StaticResource FormHelp}" Margin="0,0,0,12"/>
+                            <TextBlock Text="Bu PC'nin bağlı olduğu şube. Değiştirmek için Admin şifresi gerekir; şube listesi sunucudan gelir." Style="{StaticResource FormHelp}" Margin="0,0,0,12"/>
 
                             <TextBlock Text="ŞUBE KİMLİĞİ (BRANCH ID)" Style="{StaticResource FormLabel}"/>
                             <TextBox x:Name="BranchIdBox" Style="{StaticResource FormInput}" IsReadOnly="True" Opacity="0.7"/>
 
                             <TextBlock Text="ŞUBE ADI" Style="{StaticResource FormLabel}"/>
                             <TextBox x:Name="BranchNameBox" Style="{StaticResource FormInput}"/>
+
+                            <Button Content="🔁 ŞUBEYİ DEĞİŞTİR" Click="ChangeBranch_Click" Margin="0,14,0,0" Padding="16,10"
+                                    HorizontalAlignment="Left" Background="#0ea5e9" Foreground="White" BorderThickness="0"
+                                    FontSize="12" FontWeight="Bold" Cursor="Hand"/>
 
                             <Separator Margin="0,24,0,24" Background="{DynamicResource Border}"/>
 
