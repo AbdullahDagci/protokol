@@ -1,0 +1,106 @@
+<Window x:Class="ParkNetDesktop.Views.BlacklistExitDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="⚠ KARA LİSTE — ÇIKIŞ" Width="620" SizeToContent="Height" MaxHeight="840"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize" Topmost="True"
+        Background="#0c1221" Foreground="#f1f5f9">
+    <Border BorderBrush="#ef4444" BorderThickness="3">
+        <DockPanel>
+            <!-- Başlık -->
+            <Border DockPanel.Dock="Top" Padding="18,14">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                        <GradientStop Color="#b91c1c" Offset="0"/>
+                        <GradientStop Color="#ef4444" Offset="1"/>
+                    </LinearGradientBrush>
+                </Border.Background>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="🚫" FontSize="26" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <TextBlock Text="KARA LİSTE — ÇIKIŞ" Foreground="White" FontSize="19" FontWeight="Bold" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Alt: toplam + butonlar (her zaman görünür) -->
+            <Border DockPanel.Dock="Bottom" Padding="20,14" Background="#0a1020" BorderBrush="#2a3654" BorderThickness="0,1,0,0">
+                <StackPanel>
+                    <Border Background="#1e0ea5e9" BorderBrush="#0ea5e9" BorderThickness="2" CornerRadius="10" Padding="18,12" Margin="0,0,0,12">
+                        <DockPanel>
+                            <TextBlock Text="TOPLAM TUTAR" Foreground="#0ea5e9" FontSize="14" FontWeight="Bold" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="TotalText" Text="₺0,00" DockPanel.Dock="Right" HorizontalAlignment="Right"
+                                       FontFamily="Consolas" FontSize="32" FontWeight="Bold" Foreground="#0ea5e9"/>
+                        </DockPanel>
+                    </Border>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Content="Vazgeç" Click="Cancel_Click" Background="#334155" Foreground="White" BorderThickness="0"
+                                Padding="16,10" Margin="0,0,8,0" Cursor="Hand" FontSize="13"/>
+                        <Button x:Name="PayButton" Content="💳 Ödeme Gönder" Click="Pay_Click" Background="#0ea5e9" Foreground="White"
+                                BorderThickness="0" Padding="20,10" Cursor="Hand" FontSize="14" FontWeight="Bold"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Gövde -->
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="20,18">
+                    <!-- Plaka -->
+                    <Border Background="#26ef4444" BorderBrush="#ef4444" BorderThickness="2" CornerRadius="8"
+                            Padding="18,8" HorizontalAlignment="Left" Margin="0,0,0,12">
+                        <TextBlock x:Name="PlateText" FontFamily="Consolas" FontSize="30" FontWeight="Bold" Foreground="#ef4444"/>
+                    </Border>
+
+                    <!-- Sebep -->
+                    <Border x:Name="ReasonBox" Background="#1aef4444" BorderBrush="#59ef4444" BorderThickness="1"
+                            CornerRadius="6" Padding="12,10" Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Text="SEBEP" Foreground="#ef4444" FontSize="11" FontWeight="Bold" Margin="0,0,0,4"/>
+                            <TextBlock x:Name="ReasonText" Foreground="#f1f5f9" FontSize="16" FontWeight="Bold" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Not -->
+                    <Border x:Name="NotesBox" Background="#1aeab308" BorderBrush="#59eab308" BorderThickness="1"
+                            CornerRadius="6" Padding="12,10" Margin="0,0,0,10" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock Text="NOT" Foreground="#eab308" FontSize="11" FontWeight="Bold" Margin="0,0,0,4"/>
+                            <TextBlock x:Name="NotesText" Foreground="#f1f5f9" FontSize="14" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Bu çıkış için ücret -->
+                    <Border Background="#140ea5e9" BorderBrush="#660ea5e9" BorderThickness="2" CornerRadius="10" Padding="14,12" Margin="0,4,0,12">
+                        <DockPanel>
+                            <StackPanel>
+                                <TextBlock Text="BU ÇIKIŞ İÇİN ÜCRET" Foreground="#0ea5e9" FontSize="12" FontWeight="Bold" Margin="0,0,0,4"/>
+                                <TextBlock x:Name="CurrentInfoText" Foreground="#cbd5e1" FontSize="12"/>
+                            </StackPanel>
+                            <TextBlock x:Name="CurrentFeeText" Text="₺0,00" DockPanel.Dock="Right" HorizontalAlignment="Right"
+                                       FontFamily="Consolas" FontSize="24" FontWeight="Bold" Foreground="#0ea5e9" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Geçmiş borçlar -->
+                    <Border x:Name="DebtsPanel" Background="#14eab308" BorderBrush="#73eab308" BorderThickness="2" CornerRadius="10" Padding="14,12" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock x:Name="DebtsHeader" Foreground="#eab308" FontSize="14" FontWeight="Bold" Margin="0,0,0,10"/>
+                            <ItemsControl x:Name="DebtsList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Margin="0,0,0,8" Padding="12,10" CornerRadius="8" BorderThickness="2" BorderBrush="#2a3654" Background="#0a1020">
+                                            <DockPanel>
+                                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                                <TextBlock Text="{Binding AmountText}" DockPanel.Dock="Right" FontFamily="Consolas"
+                                                           FontSize="18" FontWeight="Bold" Foreground="#eab308" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding Display}" Foreground="#f1f5f9" FontSize="13" VerticalAlignment="Center"/>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="Tahsil edilecek borçları işaretleyin; tutar toplama eklenir." Foreground="#94a3b8" FontSize="11" Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </DockPanel>
+    </Border>
+</Window>

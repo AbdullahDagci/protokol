@@ -1,0 +1,33 @@
+<UserControl x:Class="ParkNetDesktop.Controls.LoadingOverlay"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Visibility="Collapsed">
+    <UserControl.Resources>
+        <!-- Dönen halka animasyonu — yalnız IsActive=true iken code-behind'dan başlatılır/durdurulur. -->
+        <Storyboard x:Key="SpinStoryboard">
+            <DoubleAnimation Storyboard.TargetName="SpinRotate" Storyboard.TargetProperty="Angle"
+                             From="0" To="360" Duration="0:0:0.85" RepeatBehavior="Forever"/>
+        </Storyboard>
+    </UserControl.Resources>
+
+    <!-- Yarı saydam koyu karartma — içeriği görsel olarak söndürür ve girişi bloklar (Background dolu = hit-test). -->
+    <Grid Background="#B30B1120">
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Grid Width="48" Height="48" HorizontalAlignment="Center">
+                <!-- İz (sabit, soluk tam halka) -->
+                <Ellipse Width="48" Height="48" StrokeThickness="4" Stroke="#243049"/>
+                <!-- Dönen yay (~çeyrek halka) -->
+                <Ellipse Width="48" Height="48" StrokeThickness="4" Stroke="#22d3ee"
+                         StrokeDashArray="9.4 28.3" StrokeDashCap="Round"
+                         RenderTransformOrigin="0.5,0.5">
+                    <Ellipse.RenderTransform>
+                        <RotateTransform x:Name="SpinRotate" Angle="0"/>
+                    </Ellipse.RenderTransform>
+                </Ellipse>
+            </Grid>
+            <TextBlock x:Name="MessageText" Text="Yükleniyor..." Margin="0,14,0,0"
+                       HorizontalAlignment="Center" FontSize="13" FontWeight="SemiBold"
+                       Foreground="#cbd5e1"/>
+        </StackPanel>
+    </Grid>
+</UserControl>

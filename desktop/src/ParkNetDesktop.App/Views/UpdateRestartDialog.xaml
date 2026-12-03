@@ -1,0 +1,22 @@
+<Window x:Class="ParkNetDesktop.Views.UpdateRestartDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Güncelleme" Width="460" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent" Topmost="True">
+    <Border Background="#0c1221" CornerRadius="14" BorderBrush="#2563eb" BorderThickness="2" Padding="30,26">
+        <Border.Effect>
+            <DropShadowEffect Color="Black" BlurRadius="28" ShadowDepth="0" Opacity="0.6"/>
+        </Border.Effect>
+        <StackPanel>
+            <TextBlock Text="⬇  Güncelleme Hazır" FontSize="19" FontWeight="Bold" Foreground="#60a5fa" HorizontalAlignment="Center"/>
+            <TextBlock x:Name="MsgText" FontSize="14" Foreground="#e2e8f0" TextWrapping="Wrap" TextAlignment="Center" Margin="0,16,0,0"
+                       Text="Yeni sürüm indirildi. Kurulumun tamamlanması için uygulama yeniden başlatılmalı."/>
+            <TextBlock Text="Bu pencere kapatılamaz — devam etmek için yeniden başlatın." FontSize="11"
+                       Foreground="#94a3b8" TextAlignment="Center" Margin="0,12,0,0" TextWrapping="Wrap"/>
+            <Button x:Name="RestartBtn" Content="🔄  Yeniden Başlat ve Güncelle" Click="Restart_Click"
+                    Background="#2563eb" Foreground="White" BorderThickness="0" Padding="0,13" Margin="0,22,0,0"
+                    FontSize="14" FontWeight="Bold" Cursor="Hand"/>
+        </StackPanel>
+    </Border>
+</Window>

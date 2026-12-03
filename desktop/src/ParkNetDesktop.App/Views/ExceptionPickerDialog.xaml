@@ -1,0 +1,74 @@
+<Window x:Class="ParkNetDesktop.Views.ExceptionPickerDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="İstisna Uygula"
+        Width="520" Height="440"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="{DynamicResource BgPrimary}"
+        Foreground="{DynamicResource TextPrimary}">
+
+    <Border Background="{DynamicResource BgCard}" CornerRadius="10" Margin="14"
+            BorderBrush="{DynamicResource Border}" BorderThickness="1">
+        <DockPanel>
+            <!-- HEADER -->
+            <Border DockPanel.Dock="Top" Padding="18,12" Background="#332915" BorderBrush="#a16207" BorderThickness="0,0,0,1">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="⚖" FontSize="20" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="#facc15"/>
+                    <StackPanel>
+                        <TextBlock Text="MÜDAHALE / İSTİSNA UYGULA" FontSize="14" FontWeight="Bold" Foreground="#facc15"/>
+                        <TextBlock x:Name="HeaderInfo" Text="—" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- FOOTER -->
+            <Border DockPanel.Dock="Bottom" Padding="16,12" Background="{DynamicResource BgPrimary}" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0">
+                <DockPanel>
+                    <TextBlock x:Name="ErrorText" DockPanel.Dock="Left" Foreground="{DynamicResource AccentRed}" FontSize="12" VerticalAlignment="Center" Visibility="Collapsed" TextWrapping="Wrap"/>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Content="İptal" Click="Cancel_Click" Width="80" Padding="0,10" Margin="0,0,8,0"
+                                Background="Transparent" Foreground="{DynamicResource TextSecondary}"
+                                BorderBrush="{DynamicResource Border}" BorderThickness="1" Cursor="Hand"/>
+                        <Button x:Name="ApplyButton" Content="✓ UYGULA" Click="Apply_Click" Width="130" Padding="0,10"
+                                Background="#eab308" Foreground="Black" BorderThickness="0"
+                                FontSize="13" FontWeight="Bold" Cursor="Hand"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- BODY -->
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="20,16">
+
+                    <TextBlock Text="İSTİSNA TİPİ" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,6"/>
+                    <ComboBox x:Name="ExemptionCombo" Style="{DynamicResource DarkComboBox}" Height="40" FontSize="13"
+                              SelectionChanged="ExemptionCombo_SelectionChanged"/>
+                    <TextBlock x:Name="ExemptionHelp" Text="" FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+
+                    <TextBlock Text="AÇIKLAMA (İSTEĞE BAĞLI)" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMuted}" Margin="0,16,0,6"/>
+                    <TextBox x:Name="NoteBox" Height="60" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
+                             FontSize="12" Padding="8,6" MaxLength="500"
+                             Background="{DynamicResource BgPrimary}" Foreground="{DynamicResource TextPrimary}"
+                             CaretBrush="{DynamicResource TextPrimary}"
+                             BorderBrush="{DynamicResource Border}" BorderThickness="1"/>
+
+                    <Border Margin="0,16,0,0" Padding="12,10" CornerRadius="6"
+                            Background="#0d1424" BorderBrush="{DynamicResource Border}" BorderThickness="1">
+                        <StackPanel>
+                            <TextBlock Text="ÖZET" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,4"/>
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Left" Text="Mevcut tutar:" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                <TextBlock x:Name="CurrentAmountText" DockPanel.Dock="Right" Text="—" FontSize="12" FontFamily="Consolas" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Right"/>
+                            </DockPanel>
+                            <DockPanel Margin="0,4,0,0">
+                                <TextBlock DockPanel.Dock="Left" Text="İstisna sonrası:" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                <TextBlock x:Name="NewAmountText" DockPanel.Dock="Right" Text="—" FontSize="14" FontFamily="Consolas" FontWeight="Bold" Foreground="#22c55e" HorizontalAlignment="Right"/>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </DockPanel>
+    </Border>
+</Window>

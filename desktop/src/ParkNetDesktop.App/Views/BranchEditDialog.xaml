@@ -1,0 +1,88 @@
+<Window x:Class="ParkNetDesktop.Views.BranchEditDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Şube"
+        Width="560" Height="560"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="{DynamicResource BgPrimary}"
+        Foreground="{DynamicResource TextPrimary}">
+
+    <Border Background="{DynamicResource BgCard}" CornerRadius="10" Margin="14"
+            BorderBrush="{DynamicResource Border}" BorderThickness="1">
+        <DockPanel>
+            <Border DockPanel.Dock="Top" Padding="18,12" Background="#332915" BorderBrush="#a16207" BorderThickness="0,0,0,1">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="🏢" FontSize="20" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="#facc15"/>
+                    <TextBlock x:Name="HeaderTitle" Text="Yeni Şube" FontSize="14" FontWeight="Bold" Foreground="#facc15"/>
+                </StackPanel>
+            </Border>
+
+            <Border DockPanel.Dock="Bottom" Padding="16,12" Background="{DynamicResource BgPrimary}"
+                    BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0">
+                <DockPanel>
+                    <TextBlock x:Name="ErrorText" DockPanel.Dock="Left" Foreground="#ef4444" FontSize="12"
+                               VerticalAlignment="Center" Visibility="Collapsed" TextWrapping="Wrap"/>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Content="İptal" Click="Cancel_Click" Width="80" Padding="0,10" Margin="0,0,8,0"
+                                Background="Transparent" Foreground="{DynamicResource TextSecondary}"
+                                BorderBrush="{DynamicResource Border}" BorderThickness="1" Cursor="Hand"/>
+                        <Button x:Name="SaveButton" Content="💾 KAYDET" Click="Save_Click" Width="160" Padding="0,10"
+                                Background="#22c55e" Foreground="White" BorderThickness="0"
+                                FontSize="13" FontWeight="Bold" Cursor="Hand"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="20,16">
+
+                    <TextBlock Text="ŞUBE ADI" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,4"/>
+                    <TextBox x:Name="NameBox" Background="{DynamicResource BgPrimary}" Foreground="{DynamicResource TextPrimary}"
+                             CaretBrush="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource Border}" BorderThickness="1"
+                             Padding="8,8" FontSize="14"/>
+                    <TextBlock Text="Örn: 'Aşağı Mumcu', 'Yeni Şube AVM'." FontSize="10" Foreground="{DynamicResource TextMuted}" Margin="0,4,0,0"/>
+
+                    <TextBlock Text="ADRES" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMuted}" Margin="0,16,0,4"/>
+                    <TextBox x:Name="AddressBox" Background="{DynamicResource BgPrimary}" Foreground="{DynamicResource TextPrimary}"
+                             CaretBrush="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource Border}" BorderThickness="1"
+                             Padding="8,8" FontSize="13" AcceptsReturn="True" TextWrapping="Wrap" Height="60" VerticalScrollBarVisibility="Auto"/>
+
+                    <Grid Margin="0,16,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="ŞEHİR" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,4"/>
+                            <TextBox x:Name="CityBox" Background="{DynamicResource BgPrimary}" Foreground="{DynamicResource TextPrimary}"
+                                     CaretBrush="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource Border}" BorderThickness="1"
+                                     Padding="8,8" FontSize="13" Text="Erzurum"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="İLÇE" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,4"/>
+                            <TextBox x:Name="DistrictBox" Background="{DynamicResource BgPrimary}" Foreground="{DynamicResource TextPrimary}"
+                                     CaretBrush="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource Border}" BorderThickness="1"
+                                     Padding="8,8" FontSize="13"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <TextBlock Text="KAPASİTE (Araç sayısı)" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMuted}" Margin="0,16,0,4"/>
+                    <TextBox x:Name="CapacityBox" Background="{DynamicResource BgPrimary}" Foreground="{DynamicResource TextPrimary}"
+                             CaretBrush="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource Border}" BorderThickness="1"
+                             Padding="8,8" FontSize="13" FontFamily="Consolas" MaxLength="5"/>
+
+                    <Border x:Name="ExistingIdPanel" Margin="0,20,0,0" Padding="14,10" CornerRadius="6"
+                            Background="#0d1424" BorderBrush="{DynamicResource Border}" BorderThickness="1"
+                            Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock Text="ŞUBE KİMLİĞİ (UUID)" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,4"/>
+                            <TextBlock x:Name="ExistingIdText" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </DockPanel>
+    </Border>
+</Window>

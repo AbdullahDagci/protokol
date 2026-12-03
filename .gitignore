@@ -1,0 +1,49 @@
+# Dependencies
+node_modules/
+
+# Environment (gizli bilgiler) — örnek: backend/.env.example
+.env
+.env.local
+backend/.env.production
+!frontend/.env.production
+
+# Build output
+frontend/dist/
+backend/public/
+
+# Logs
+logs/
+*.log
+
+# Uploads / snapshots
+uploads/
+
+# Desktop (.NET)
+desktop/**/bin/
+desktop/**/obj/
+desktop/.vs/
+desktop/publish/
+desktop/releases/
+desktop/installer/Output/
+*.user
+*.suo
+# Gerçek ayarlar (SyncApiKey vb.) repoya girmez — şablon: appsettings.example.json
+desktop/src/ParkNetDesktop.App/appsettings.json
+
+# IDE / araçlar
+.vscode/
+.idea/
+.claude/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Prisma
+backend/prisma/migrations/dev.db
+
+# Yedek / geçici
+*.bak
+*.tmp
+*.swp
+*.sql

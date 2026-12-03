@@ -1,0 +1,766 @@
+// ParkNet - Prisma Schema
+// PostgreSQL veritabanı modelleri
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ========== KULLANICI & YETKİLENDİRME ==========
+
+model User {
+  id               String    @id @default(uuid())
+  email            String    @unique
+  username         String?   @unique // Kullanıcı adı ile giriş için — opsiyonel, benzersiz
+  password         String
+  name             String
+  phone            String?   @unique // SMS OTP için — TR format, opsiyonel (geçiş dönemi için null kabul)
+  externalUserId   String?   @unique @map("external_user_id") // Ertansa Central Service user GUID — dış kimlik doğrulama için
+  role             UserRole  @default(OPERATOR)
+  branchId         String?
+  branch           Branch?   @relation(fields: [branchId], references: [id])
+  gateId           String?
+  gate             Gate?     @relation(fields: [gateId], references: [id])
+  isActive         Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  shifts   Shift[]
+  otpCodes OtpCode[]
+
+  @@map("users")
+}
+
+/// SMS ile gönderilen tek kullanımlık giriş kodları
+model OtpCode {
+  id         String    @id @default(uuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash   String    @map("code_hash") // bcrypt hash (6 haneli raw code'un)
+  purpose    String    @default("login") // login | password-reset | vs.
+  expiresAt  DateTime  @map("expires_at")
+  usedAt     DateTime? @map("used_at")
+  attempts   Int       @default(0)
+  ipAddress  String?   @map("ip_address")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  @@index([userId, purpose])
+  @@index([expiresAt])
+  @@map("otp_codes")
+}
+
+enum UserRole {
+  ADMIN
+  MANAGER
+  OPERATOR
+  VEZNE
+  YIKAMA
+  MUHASEBE
+}
+
+// ========== ŞUBE YÖNETİMİ ==========
+
+model Branch {
+  id                 String   @id @default(uuid())
+  name               String
+  address            String
+  city               String   @default("Erzurum")
+  district           String?
+  latitude           Float?
+  longitude          Float?
+  capacity           Int
+  subscriberCapacity Int?     @map("subscriber_capacity")
+  isActive           Boolean  @default(true)
+  paymentEnabled     Boolean  @default(false) @map("payment_enabled")
+  invoiceEnabled     Boolean  @default(false) @map("invoice_enabled")
+  vatRate            Int      @default(20) @map("vat_rate")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  cameras          Camera[]
+  vehicleLogs      VehicleLog[]
+  subscribers      Subscriber[]
+  payments         Payment[]
+  users            User[]
+  freePlates       FreePlate[]
+  blacklistedPlates BlacklistedPlate[]
+  gates            Gate[]
+  carWashDiscounts CarWashDiscount[]
+  invoices         Invoice[]
+  shifts           Shift[]
+
+  @@map("branches")
+}
+
+// ========== KAPI (GATE) YÖNETİMİ ==========
+
+model Gate {
+  id              String   @id @default(uuid())
+  branchId        String
+  branch          Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  name            String // "Kapı A", "Kapı B"
+  isActive        Boolean  @default(true)
+  serialBridgeUrl String? // ws://192.168.1.50:4000
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  ledDisplayIp   String? // LED tabela IP adresi
+  ledDisplayPort Int?    @default(5005) // LED tabela portu
+  ledDisplayType String? @default("tcp_text") // tcp_text, serial, huidu
+
+  cameras Camera[]
+  users   User[]
+  shifts  Shift[]
+
+  @@map("gates")
+}
+
+// ========== VARDİYA YÖNETİMİ ==========
+
+model Shift {
+  id           String    @id @default(uuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id])
+  branchId     String
+  branch       Branch    @relation(fields: [branchId], references: [id])
+  gateId       String?
+  gate         Gate?     @relation(fields: [gateId], references: [id])
+  startedAt    DateTime  @default(now())
+  endedAt      DateTime?
+  startingCash Decimal?  @db.Decimal(12, 2)
+  endingCash   Decimal?  @db.Decimal(12, 2)
+  notes        String?
+  status       String    @default("OPEN") // OPEN, CLOSED
+
+  @@index([userId])
+  @@index([branchId])
+  @@index([status])
+  @@map("shifts")
+}
+
+// ========== HİKVİSİON KAMERA ==========
+
+model Camera {
+  id           String     @id @default(uuid())
+  branchId     String
+  branch       Branch     @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  gateId       String?
+  gate         Gate?      @relation(fields: [gateId], references: [id])
+  name         String // "Giriş Kamerası", "Çıkış Kamerası"
+  ipAddress    String
+  port         Int        @default(80)
+  username     String     @default("admin")
+  password     String // Şifrelenmiş saklanmalı
+  type         CameraType @default(ENTRY) // Giriş mi çıkış mı
+  model        String? // "DS-2CD7A26G0/P-IZHS"
+  serialNumber String?
+  isActive     Boolean    @default(true)
+  lastSeen     DateTime?
+  config       Json? // Ek kamera konfigürasyonu
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  vehicleLogs VehicleLog[]
+  anprEvents  AnprEvent[]
+
+  @@map("cameras")
+}
+
+enum CameraType {
+  ENTRY
+  EXIT
+  BOTH
+}
+
+// ========== ANPR EVENT (KAMERADAN GELEN HAM VERİ) ==========
+
+model AnprEvent {
+  id            String   @id @default(uuid())
+  cameraId      String
+  camera        Camera   @relation(fields: [cameraId], references: [id])
+  plateNumber   String
+  confidence    Float? // Tanıma güvenilirliği (0-100)
+  vehicleType   String? // Araç tipi (car, truck, motorcycle)
+  vehicleColor  String? // Araç rengi
+  direction     String? // "in" veya "out"
+  captureTime   DateTime
+  imageUrl      String? // Yakalanan görüntü
+  plateImageUrl String? // Plaka yakın çekim
+  rawData       Json? // Kameradan gelen ham XML/JSON
+  processed     Boolean  @default(false)
+  vehicleLogId  String? // İşlendikten sonra bağlanan log
+  createdAt     DateTime @default(now())
+
+  @@index([plateNumber])
+  @@index([captureTime])
+  @@index([cameraId, captureTime])
+  @@index([plateNumber, captureTime]) // Arka plaka koruması (MIN_PARK_SECONDS) sorgusu
+  @@index([processed])
+  @@map("anpr_events")
+}
+
+// ========== ARAÇ GİRİŞ/ÇIKIŞ KAYDI ==========
+
+model VehicleLog {
+  id                  String        @id @default(uuid())
+  branchId            String
+  branch              Branch        @relation(fields: [branchId], references: [id])
+  cameraId            String?
+  camera              Camera?       @relation(fields: [cameraId], references: [id])
+  plateNumber         String
+  originalPlateNumber String? // Kameranın ilk okuduğu plaka (düzenlendiyse)
+  vehicleType         VehicleType   @default(BINEK) // Binek veya Büyük araç
+  entryTime           DateTime      @default(now())
+  exitTime            DateTime?
+  duration            Int? // Dakika cinsinden
+  isSubscriber        Boolean       @default(false)
+  subscriberId        String?
+  subscriber          Subscriber?   @relation(fields: [subscriberId], references: [id])
+  tariffId            String?
+  tariff              Tariff?       @relation(fields: [tariffId], references: [id])
+  amount              Decimal?      @db.Decimal(10, 2)
+  status              VehicleStatus @default(PARKED)
+  entryImageUrl       String?
+  exitImageUrl        String?
+  invoiceNumber       String? // İZİBİZ fatura numarası
+  notes               String?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  payment         Payment?
+  carWashDiscount CarWashDiscount?
+
+  @@index([plateNumber])
+  @@index([branchId, status])
+  @@index([plateNumber, branchId, status]) // Giriş duplicate check + çıkış abone sorgusu
+  @@index([entryTime])
+  @@map("vehicle_logs")
+}
+
+enum VehicleStatus {
+  PARKED
+  EXITED
+  CANCELLED
+  EXITING
+  PAYMENT_PENDING
+  ENTRY_PENDING
+}
+
+// ========== ABONELİK SİSTEMİ ==========
+
+model Subscriber {
+  id                   String             @id @default(uuid())
+  plateNumber          String
+  name                 String
+  phone                String?
+  email                String?
+  tcNo                 String? // TC Kimlik No (opsiyonel)
+  invoiceType          String             @default("BIREYSEL") @map("invoice_type") // BIREYSEL | KURUMSAL
+  companyName          String?            @map("company_name")
+  taxNo                String?            @map("tax_no")
+  taxOffice            String?            @map("tax_office")
+  companyAddress       String?            @map("company_address")
+  billingAddress       String?            @map("billing_address")
+  billingCity          String?            @map("billing_city")
+  billingDistrict      String?            @map("billing_district")
+  branchId             String
+  branch               Branch             @relation(fields: [branchId], references: [id])
+  vehicleType          VehicleType        @default(BINEK)
+  tariffId             String
+  tariff               Tariff             @relation(fields: [tariffId], references: [id])
+  startDate            DateTime
+  endDate              DateTime
+  autoRenew            Boolean            @default(false)
+  paymentMethod        PaymentMethodType  @default(KENTKART)
+  status               SubscriptionStatus @default(ACTIVE)
+  receiptNumber        String? // Belediye fiş numarası
+  activatedAt          DateTime? // Aktivasyon tarihi
+  activatedBy          String? // Aktifleştiren kullanıcı ID
+  isStaff              Boolean            @default(false) @map("is_staff") // Belediye personeli mi?
+  notes                String?
+  // Admin onay alanları
+  approvedAt           DateTime?
+  approvedBy           String?
+  // İyzico online ödeme alanları
+  iyzicoToken          String?            @unique
+  iyzicoConversationId String?
+  onlinePaymentStatus  String? // INIT | SUCCESS | FAILED
+  // SMS hatırlatma alanları
+  lastReminderAt       DateTime?
+  reminderCount        Int                @default(0)
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  vehicleLogs VehicleLog[]
+  payments    Payment[]
+
+  @@index([plateNumber])
+  @@index([status])
+  @@index([endDate])
+  @@index([receiptNumber])
+  @@map("subscribers")
+}
+
+enum SubscriptionStatus {
+  PENDING // Başvuru yapıldı, admin onayı bekleniyor
+  APPROVED // Admin onayladı, online ödeme bekleniyor
+  ACTIVE // Ödeme alındı, abonelik aktif
+  EXPIRED // Süresi doldu
+  CANCELLED // İptal edildi
+  SUSPENDED // Askıya alındı
+}
+
+// ========== TARİFE SİSTEMİ ==========
+
+model Tariff {
+  id             String       @id @default(uuid())
+  name           String // "0-1 Saat", "Aylık Abonelik (Gecelik)"
+  type           TariffType
+  price          Decimal      @db.Decimal(10, 2)
+  unit           String // "saat", "gün", "ay", "yıl"
+  description    String?
+  isActive       Boolean      @default(true)
+  sortOrder      Int          @default(0)
+  vehicleType    VehicleType? // null = tüm araç tipleri, BINEK veya BUYUK
+  minMinutes     Int? // Kademe başlangıç (dakika), örn: 0
+  maxMinutes     Int? // Kademe bitiş (dakika), örn: 60
+  validStartTime String? // Geçerlilik başlangıç saati "HH:MM", örn: "07:30"
+  validEndTime   String? // Geçerlilik bitiş saati "HH:MM", örn: "20:00"
+  validDays      DayType? // Geçerli günler: ALL / WEEKDAY / WEEKEND
+  firstHourPrice Decimal?     @db.Decimal(10, 2)
+  extraHourPrice Decimal?     @db.Decimal(10, 2)
+  maxDailyPrice  Decimal?     @db.Decimal(10, 2)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  vehicleLogs VehicleLog[]
+  subscribers Subscriber[]
+  timeRules   TariffTimeRule[]
+
+  @@map("tariffs")
+}
+
+enum TariffType {
+  HOURLY
+  DAILY
+  WEEKLY
+  MONTHLY
+  YEARLY
+}
+
+enum VehicleType {
+  BINEK // Binek araç (otomobil)
+  BUYUK // Büyük araç (minibüs, kamyon vb.)
+}
+
+enum DayType {
+  ALL // Her gün
+  WEEKDAY // Hafta içi (Pzt-Cum)
+  WEEKEND // Hafta sonu (Cmt-Paz)
+}
+
+enum FreePlateType {
+  FREE // Tam ücretsiz (mevcut davranış)
+  GAZI // Gazi - tam ücretsiz
+  SEHIT_YAKINI // Şehit Yakını - ilk 2 saat ücretsiz
+}
+
+model TariffTimeRule {
+  id        String   @id @default(uuid())
+  tariffId  String
+  tariff    Tariff   @relation(fields: [tariffId], references: [id], onDelete: Cascade)
+  dayType   DayType  @default(ALL)
+  startHour Int // 0-23
+  endHour   Int // 0-23 (startHour'dan büyük olmalı)
+  price     Decimal  @db.Decimal(10, 2) // Bu zaman dilimindeki saatlik ücret
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tariffId, dayType, startHour])
+  @@map("tariff_time_rules")
+}
+
+// ========== ÜCRETSİZ PLAKALAR ==========
+
+model BlacklistedPlate {
+  id          String    @id @default(uuid())
+  plateNumber String
+  branchId    String?   // null → global (tüm şubeler)
+  branch      Branch?   @relation(fields: [branchId], references: [id])
+  reason      String    // banlama sebebi (zorunlu)
+  notes       String?   // ek not (opsiyonel)
+  isActive    Boolean   @default(true)
+  createdBy   String    // userId — ADMIN/MANAGER
+  createdAt   DateTime  @default(now())
+  removedBy   String?
+  removedAt   DateTime?
+  updatedAt   DateTime  @updatedAt
+
+  @@index([plateNumber, isActive])
+  @@index([branchId])
+  @@map("blacklisted_plates")
+}
+
+model FreePlate {
+  id              String         @id @default(uuid())
+  plateNumber     String
+  name            String
+  reason          String?
+  description     String?        // Serbest açıklama (ör. firma adı, kurum, grup)
+  type            FreePlateType  @default(FREE)
+  exemptionTypeId String?
+  exemptionType   ExemptionType? @relation(fields: [exemptionTypeId], references: [id])
+  institutionId   String?
+  institution     Institution?   @relation(fields: [institutionId], references: [id])
+  companyId       String?
+  company         Company?       @relation(fields: [companyId], references: [id])
+  branchId        String?
+  branch          Branch?        @relation(fields: [branchId], references: [id])
+  isActive        Boolean        @default(true)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@index([plateNumber])
+  @@index([isActive])
+  @@index([institutionId])
+  @@index([companyId])
+  @@map("free_plates")
+}
+
+// Kurum (ör. Erzurum Büyükşehir Belediyesi) — ücretsiz plakalar için üst kategori
+model Institution {
+  id         String      @id @default(uuid())
+  name       String      @unique
+  isActive   Boolean     @default(true)
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  companies  Company[]
+  freePlates FreePlate[]
+
+  @@map("institutions")
+}
+
+// Şirket — bir kuruma bağlı (kademeli seçim: önce kurum, sonra şirket)
+model Company {
+  id            String      @id @default(uuid())
+  name          String
+  institutionId String
+  institution   Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  isActive      Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  freePlates    FreePlate[]
+
+  @@unique([institutionId, name])
+  @@index([institutionId])
+  @@map("companies")
+}
+
+// Operatörün çıkışta beyan edebileceği istisna tipleri (Gazi, Şehit Yakını, Engelli vb.)
+// freeMinutes: kaç dakika ücretsiz. 0 = tam muafiyet (ücret 0)
+model ExemptionType {
+  id          String      @id @default(uuid())
+  code        String      @unique // "GAZI", "SEHIT_YAKINI", "ENGELLI" veya özel
+  label       String // UI'da görünen isim
+  description String? // Kısa açıklama
+  freeMinutes Int         @default(120)
+  isActive    Boolean     @default(true)
+  sortOrder   Int         @default(0)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  freePlates  FreePlate[]
+
+  @@index([isActive, sortOrder])
+  @@map("exemption_types")
+}
+
+// ========== ÖDEME SİSTEMİ ==========
+
+model Payment {
+  id            String            @id @default(uuid())
+  branchId      String
+  branch        Branch            @relation(fields: [branchId], references: [id])
+  vehicleLogId  String?           @unique
+  vehicleLog    VehicleLog?       @relation(fields: [vehicleLogId], references: [id])
+  subscriberId  String?
+  subscriber    Subscriber?       @relation(fields: [subscriberId], references: [id])
+  amount        Decimal           @db.Decimal(10, 2)
+  currency      String            @default("TRY")
+  paymentMethod PaymentMethodType
+  status        PaymentStatus     @default(PENDING)
+  transactionId String?           @unique // Validatör/banka işlem ID — idempotency için unique
+  providerData  Json? // Validatörden gelen ek veri
+  description   String?
+  paidAt        DateTime?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  invoice Invoice?
+
+  @@index([branchId, createdAt])
+  @@index([paymentMethod])
+  @@map("payments")
+}
+
+enum PaymentMethodType {
+  KENTKART // Kentkart (NFC) ile ödeme
+  TEMASSIZ_KART // Temassız banka/kredi kartı ile ödeme
+  FREE // Ücretsiz geçiş (abone, ücretsiz plaka, 0 ücret)
+  ONLINE_IYZICO // Online iyzico ödeme (eski — geriye uyumluluk)
+  ONLINE_HALKBANK // Halkbank sanal POS (3D Secure)
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+// ========== ARAÇ YIKAMA İNDİRİMİ ==========
+
+model CarWashDiscount {
+  id           String        @id @default(uuid())
+  plateNumber  String
+  branchId     String
+  branch       Branch        @relation(fields: [branchId], references: [id])
+  vehicleLogId String?       @unique
+  vehicleLog   VehicleLog?   @relation(fields: [vehicleLogId], references: [id])
+  freeMinutes  Int           @default(120)
+  status       CarWashStatus @default(ACTIVE)
+  createdBy    String?
+  usedAt       DateTime?
+  expiresAt    DateTime
+  notes        String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([plateNumber, branchId, status])
+  @@map("car_wash_discounts")
+}
+
+enum CarWashStatus {
+  ACTIVE
+  USED
+  EXPIRED
+  CANCELLED
+}
+
+// ========== OPERATÖR UYARILARI (Kontrol Merkezi) ==========
+
+model OperatorAlert {
+  id          String    @id @default(uuid())
+  branchId    String
+  type        String // BARRIER_ERROR, PAYMENT_FAILED, PLATE_UNREADABLE
+  severity    String    @default("WARNING") // CRITICAL, WARNING, INFO
+  title       String
+  details     Json?
+  plateNumber String?
+  cameraId    String?
+  gateId      String?
+  status      String    @default("OPEN") // OPEN, CLAIMED, RESOLVED
+  claimedBy   String?
+  claimedAt   DateTime?
+  resolvedBy  String?
+  resolvedAt  DateTime?
+  resolution  String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([status, createdAt])
+  @@index([branchId])
+  @@map("operator_alerts")
+}
+
+// ========== E-FATURA (İZİBİZ) ==========
+
+model Invoice {
+  id        String   @id @default(uuid())
+  branchId  String
+  branch    Branch   @relation(fields: [branchId], references: [id])
+  paymentId String?  @unique
+  payment   Payment? @relation(fields: [paymentId], references: [id])
+
+  // Fatura numarası ve UUID
+  invoiceNumber String? @unique
+  invoiceUuid   String? @unique
+  prefix        String  @default("OTO")
+  // EARSIV: münferit e-arşiv fatura (şahıs/müşteri) · EFATURA: GİB e-Fatura (kurumsal, mükellef)
+  documentType  String  @default("EARSIV") @map("document_type")
+
+  // Alıcı bilgileri
+  buyerName   String?
+  buyerTcNo   String?
+  buyerTaxNo  String?
+  buyerEmail  String?
+  buyerPhone  String?
+  plateNumber String?
+
+  // Tutar
+  amount      Decimal @db.Decimal(10, 2)
+  vatRate     Int     @default(10)
+  vatAmount   Decimal @db.Decimal(10, 2)
+  totalAmount Decimal @db.Decimal(10, 2)
+  currency    String  @default("TRY")
+
+  // Durum
+  status       InvoiceStatus @default(QUEUED)
+  izibizStatus String?
+  errorMessage String?
+  retryCount   Int           @default(0)
+  lastRetryAt  DateTime?
+
+  // Dökümanlar
+  ublXml      String? @db.Text
+  pdfUrl      String?
+  description String?
+
+  // Kurumsal fatura değişikliği (iptal edilen fatura referansı)
+  replacedInvoiceId String?
+
+  // Teslimat
+  smsDelivered   Boolean @default(false)
+  emailDelivered Boolean @default(false)
+
+  // İZİBİZ yanıt
+  izibizResponse Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([branchId, createdAt])
+  @@index([invoiceNumber])
+  @@map("invoices")
+}
+
+enum InvoiceStatus {
+  QUEUED
+  SENT
+  PROCESSING
+  SIGNED
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+
+model InvoiceSequence {
+  id        String   @id @default("default")
+  prefix    String   @default("OTO")
+  year      Int
+  lastSeq   Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  @@unique([prefix, year])
+  @@map("invoice_sequences")
+}
+
+// ========== SİSTEM LOGLARI ==========
+
+model SystemLog {
+  id         String   @id @default(uuid())
+  category   String // PAYMENT, KENTKART, VEHICLE, SUBSCRIBER, SYSTEM, AUDIT
+  level      String   @default("INFO") // INFO, WARN, ERROR
+  message    String
+  details    Json?
+  userId     String?
+  branchId   String?
+  action     String? // CREATE, UPDATE, DELETE, REFUND, BARRIER_OPEN, FORCE_EXIT, LOGIN
+  entityType String? // Payment, VehicleLog, Subscriber, Camera, Shift
+  entityId   String?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  @@index([category])
+  @@index([level])
+  @@index([createdAt])
+  @@index([action])
+  @@index([entityType, entityId])
+  @@map("system_logs")
+}
+
+// ========== MOBiL KULLANICI ==========
+
+model MobileUser {
+  id           String    @id @default(uuid())
+  phone        String    @unique
+  name         String?
+  plates       String[]
+  vehicleTypes Json      @default("{}")
+  pushToken    String?
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@map("mobile_users")
+}
+
+model SmsVerification {
+  id        String   @id @default(uuid())
+  phone     String
+  code      String
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([phone, code])
+  @@map("sms_verifications")
+}
+
+// ========== SMS ŞABLONLARI ==========
+
+model SmsTemplate {
+  id          String   @id @default(uuid())
+  name        String   @unique // "Yenileme Hatırlatma"
+  key         String?  @unique // Sistem şablonları için: "RENEWAL_REMINDER", "EXPIRED", vb.
+  message     String   @db.Text // Değişkenler: {ad} {plaka} {gun} {tarih} {tutar} {sube}
+  description String?
+  isSystem    Boolean  @default(false) // true ise silinemez
+  isActive    Boolean  @default(true)
+  createdBy   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  logs SmsLog[]
+
+  @@map("sms_templates")
+}
+
+model SmsLog {
+  id           String       @id @default(uuid())
+  subscriberId String?
+  phone        String
+  message      String       @db.Text
+  templateId   String?
+  template     SmsTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  status       String // SENT, FAILED
+  packetId     String?
+  error        String?
+  sentBy       String? // User.id
+  sentByName   String?
+  createdAt    DateTime     @default(now())
+
+  @@index([subscriberId])
+  @@index([phone])
+  @@index([createdAt])
+  @@index([templateId])
+  @@map("sms_logs")
+}
+
+// ========== SİSTEM AYARLARI (genel key-value) ==========
+// Arayüzden yönetilen global anahtarlar. Örn: izibizEnabled = "true"/"false"
+// (e-Arşiv/e-Fatura entegrasyonunu çalışma anında aç/kapa).
+model SystemSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+
+  @@map("system_settings")
+}

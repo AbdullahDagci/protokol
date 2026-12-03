@@ -1,0 +1,176 @@
+<UserControl x:Class="ParkNetDesktop.Views.SubscribersView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="clr-namespace:ParkNetDesktop.Controls"
+             Background="{DynamicResource BgPrimary}">
+    <UserControl.Resources>
+        <!-- Sütun başlığı -->
+        <Style x:Key="GridHeader" TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="#11192e"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Padding" Value="12,9"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Border}"/>
+            <Setter Property="BorderThickness" Value="0,0,0,1"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="SeparatorVisibility" Value="Collapsed"/>
+        </Style>
+        <!-- Satır -->
+        <Style x:Key="GridRow" TargetType="DataGridRow">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="Height" Value="40"/>
+            <Style.Triggers>
+                <Trigger Property="AlternationIndex" Value="1"><Setter Property="Background" Value="#0e1626"/></Trigger>
+                <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#16223c"/></Trigger>
+                <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#2b4a80"/></Trigger>
+            </Style.Triggers>
+        </Style>
+        <!-- Hücre (seçim/odak çerçevesi olmadan) -->
+        <Style x:Key="GridCell" TargetType="DataGridCell">
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="DataGridCell">
+                        <Border x:Name="CellBd" Padding="12,0" Background="Transparent">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="CellBd" Property="Background" Value="#2b4a80"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Margin="14">
+        <Border Background="{DynamicResource BgCard}" CornerRadius="8" BorderBrush="{DynamicResource Border}" BorderThickness="1">
+            <DockPanel Margin="16">
+                <!-- Başlık + sayaç -->
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+                    <TextBlock Text="👤  Aboneler" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource AccentCyan}" VerticalAlignment="Center"/>
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <TextBlock x:Name="CountText" Foreground="{DynamicResource TextMuted}" FontSize="12" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                        <Button Content="➕ Ekle" Click="Add_Click" Background="#16a34a" Foreground="White" BorderThickness="0" Padding="12,7" Margin="0,0,8,0" Cursor="Hand" FontSize="12" FontWeight="Bold"/>
+                        <Button Content="🔄 Yenile" Click="Renew_Click" Background="#0891b2" Foreground="White" BorderThickness="0" Padding="12,7" Margin="0,0,8,0" Cursor="Hand" FontSize="12" FontWeight="Bold"/>
+                        <Button Content="✏ Düzenle" Click="Edit_Click" Background="#2563eb" Foreground="White" BorderThickness="0" Padding="12,7" Margin="0,0,8,0" Cursor="Hand" FontSize="12"/>
+                        <Button Content="🗑 Sil" Click="Delete_Click" Background="#dc2626" Foreground="White" BorderThickness="0" Padding="12,7" Cursor="Hand" FontSize="12"/>
+                    </StackPanel>
+                </DockPanel>
+
+                <!-- Arama -->
+                <Border DockPanel.Dock="Top" Background="{DynamicResource BgPrimary}" CornerRadius="6" Margin="0,0,0,12" Padding="12,8"
+                        BorderBrush="{DynamicResource Border}" BorderThickness="1">
+                    <DockPanel>
+                        <TextBlock Text="🔍" Margin="0,0,8,0" VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource TextMuted}"/>
+                        <TextBox x:Name="SearchBox" Text="{Binding Filter, UpdateSourceTrigger=PropertyChanged}"
+                                 BorderThickness="0" Background="Transparent" Foreground="{DynamicResource TextPrimary}"
+                                 CaretBrush="{DynamicResource TextPrimary}" FontSize="13" VerticalContentAlignment="Center"/>
+                    </DockPanel>
+                </Border>
+
+                <!-- Tablo -->
+                <DataGrid x:Name="SubsGrid" ItemsSource="{Binding View}" AutoGenerateColumns="False"
+                          MouseDoubleClick="Grid_DoubleClick"
+                          GridLinesVisibility="None" HeadersVisibility="Column" IsReadOnly="True"
+                          Background="Transparent" BorderThickness="0" AlternationCount="2"
+                          Foreground="{DynamicResource TextPrimary}"
+                          ColumnHeaderStyle="{StaticResource GridHeader}"
+                          RowStyle="{StaticResource GridRow}"
+                          CellStyle="{StaticResource GridCell}"
+                          CanUserAddRows="False" CanUserResizeRows="False" CanUserReorderColumns="False"
+                          RowHeaderWidth="0" SelectionMode="Single" SelectionUnit="FullRow"
+                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="PLAKA" Binding="{Binding PlateNumber}" Width="140" FontFamily="Consolas" FontWeight="Bold"/>
+                        <DataGridTextColumn Header="AD SOYAD" Binding="{Binding Name}" Width="*"/>
+                        <DataGridTextColumn Header="TELEFON" Binding="{Binding Phone}" Width="150"/>
+                        <DataGridTemplateColumn Header="DURUM" Width="120">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Border CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="#16331f"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Status}" Value="EXPIRED">
+                                                        <Setter Property="Background" Value="#3a1212"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock Text="{Binding Status}" FontSize="11" FontWeight="SemiBold">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{DynamicResource AccentGreen}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Status}" Value="EXPIRED">
+                                                            <Setter Property="Foreground" Value="{DynamicResource AccentRed}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Border>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="BAŞLANGIÇ" Binding="{Binding StartDate, StringFormat=dd.MM.yyyy, TargetNullValue=—}" Width="115"/>
+                        <DataGridTextColumn Header="BİTİŞ" Binding="{Binding EndDate, StringFormat=dd.MM.yyyy, TargetNullValue=—}" Width="115"/>
+                        <DataGridTemplateColumn Header="KALAN GÜN" Width="110">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding RemainingDaysLabel}" FontSize="12" FontWeight="SemiBold">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{DynamicResource AccentGreen}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding RemainingState}" Value="SOON">
+                                                        <Setter Property="Foreground" Value="#f59e0b"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding RemainingState}" Value="EXPIRED">
+                                                        <Setter Property="Foreground" Value="{DynamicResource AccentRed}"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding RemainingState}" Value="NONE">
+                                                        <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="PERSONEL" Width="100">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock FontSize="13">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Text" Value="—"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsStaff}" Value="True">
+                                                        <Setter Property="Text" Value="✓ Personel"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource AccentGreen}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+        </Border>
+        <ctrl:LoadingOverlay x:Name="Loader" Grid.RowSpan="99" Grid.ColumnSpan="99"/>
+    </Grid>
+</UserControl>

@@ -1,0 +1,374 @@
+<Window x:Class="ParkNetDesktop.Views.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Sistem Ayarları"
+        Width="960" Height="680"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="CanResize"
+        MinWidth="800" MinHeight="540"
+        Background="{DynamicResource BgPrimary}"
+        Foreground="{DynamicResource TextPrimary}">
+
+    <Window.Resources>
+        <Style x:Key="FormLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Margin" Value="0,12,0,4"/>
+        </Style>
+        <Style x:Key="FormHelp" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="Margin" Value="0,4,0,0"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="FormInput" TargetType="TextBox">
+            <Setter Property="Background" Value="{DynamicResource BgPrimary}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Border}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="FontSize" Value="13"/>
+        </Style>
+        <Style x:Key="TabBtn" TargetType="TabItem">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+            <Setter Property="Padding" Value="20,10"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="Br" Padding="{TemplateBinding Padding}" BorderBrush="Transparent" BorderThickness="0,0,0,2">
+                            <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Br" Property="BorderBrush" Value="#0ea5e9"/>
+                                <Setter Property="Foreground" Value="#0ea5e9"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Border Background="{DynamicResource BgCard}" CornerRadius="10" Margin="14"
+            BorderBrush="{DynamicResource Border}" BorderThickness="1">
+        <DockPanel>
+            <!-- HEADER -->
+            <Border DockPanel.Dock="Top" Padding="20,14" Background="#1a1f3a" BorderBrush="#334155" BorderThickness="0,0,0,1">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="⚙" FontSize="22" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="#60a5fa"/>
+                    <StackPanel>
+                        <TextBlock Text="SİSTEM AYARLARI" FontSize="14" FontWeight="Bold" Foreground="#60a5fa"/>
+                        <TextBlock x:Name="BranchSubtitle" Text="—" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- FOOTER -->
+            <Border DockPanel.Dock="Bottom" Padding="16,12" Background="{DynamicResource BgPrimary}" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0">
+                <DockPanel>
+                    <TextBlock x:Name="StatusText" DockPanel.Dock="Left" Text="" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}"/>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Content="Kapat" Click="Close_Click" Width="100" Padding="0,10" Margin="0,0,8,0"
+                                Background="Transparent" Foreground="{DynamicResource TextSecondary}"
+                                BorderBrush="{DynamicResource Border}" BorderThickness="1" Cursor="Hand"/>
+                        <Button x:Name="RestartButton" Content="🔄 UYGULAMAYI YENİDEN BAŞLAT" Click="Restart_Click" Width="280" Padding="0,10"
+                                Background="#eab308" Foreground="Black" BorderThickness="0"
+                                FontSize="12" FontWeight="Bold" Cursor="Hand" Visibility="Collapsed"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- TABS -->
+            <TabControl Background="Transparent" BorderThickness="0" Padding="0">
+                <TabControl.Resources>
+                    <Style TargetType="TabItem" BasedOn="{StaticResource TabBtn}"/>
+                </TabControl.Resources>
+
+                <!-- ========== GENEL ========== -->
+                <TabItem Header="📍 GENEL">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="32,20">
+                        <StackPanel MaxWidth="640" HorizontalAlignment="Left">
+                            <TextBlock Text="ŞUBE" FontSize="14" FontWeight="Bold" Foreground="#60a5fa" Margin="0,0,0,4"/>
+                            <TextBlock Text="Bu PC'nin bağlı olduğu şube. Şube kimliği cloud admin tarafından yönetilir." Style="{StaticResource FormHelp}" Margin="0,0,0,12"/>
+
+                            <TextBlock Text="ŞUBE KİMLİĞİ (BRANCH ID)" Style="{StaticResource FormLabel}"/>
+                            <TextBox x:Name="BranchIdBox" Style="{StaticResource FormInput}" IsReadOnly="True" Opacity="0.7"/>
+
+                            <TextBlock Text="ŞUBE ADI" Style="{StaticResource FormLabel}"/>
+                            <TextBox x:Name="BranchNameBox" Style="{StaticResource FormInput}"/>
+
+                            <Separator Margin="0,24,0,24" Background="{DynamicResource Border}"/>
+
+                            <TextBlock Text="KAPI" FontSize="14" FontWeight="Bold" Foreground="#facc15" Margin="0,0,0,4"/>
+                            <TextBlock Text="Bu PC'nin sorumlu olduğu çıkış kapısı. Multi-gate kurulumda her kapı PC'sinde farklı." Style="{StaticResource FormHelp}" Margin="0,0,0,12"/>
+
+                            <TextBlock Text="KAPI KİMLİĞİ" Style="{StaticResource FormLabel}"/>
+                            <TextBox x:Name="GateIdBox" Style="{StaticResource FormInput}"/>
+                            <TextBlock Text="Backend Gate.id (uuid). Boş bırakırsanız tek-kapı modu — tüm şube kameraları yüklenir." Style="{StaticResource FormHelp}"/>
+
+                            <TextBlock Text="KAPI ADI" Style="{StaticResource FormLabel}"/>
+                            <TextBox x:Name="GateNameBox" Style="{StaticResource FormInput}"/>
+
+                            <TextBlock Text="KAMERA IP LİSTESİ" Style="{StaticResource FormLabel}"/>
+                            <TextBox x:Name="GateCameraIpsBox" Style="{StaticResource FormInput}" Height="60"
+                                     AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+                            <TextBlock Text="Bu kapıya ait kameraların IP'leri (her satıra bir tane, ya da virgülle ayır). Boşsa filtre uygulanmaz." Style="{StaticResource FormHelp}"/>
+
+                            <Button Content="💾 KAYDET" Click="SaveGeneral_Click" Margin="0,24,0,0" Padding="0,12"
+                                    Background="#22c55e" Foreground="White" BorderThickness="0"
+                                    FontSize="13" FontWeight="Bold" Cursor="Hand"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+
+                <!-- ========== ŞUBELER (ADMIN) ========== -->
+                <TabItem x:Name="BranchesTab" Header="🏢 ŞUBELER" Visibility="Collapsed">
+                    <DockPanel Margin="20,16">
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                            <TextBlock DockPanel.Dock="Left" FontSize="14" FontWeight="Bold" Foreground="#facc15" VerticalAlignment="Center">
+                                <Run Text="🏢 Şube Yönetimi"/>
+                                <Run x:Name="BranchCountRun" Text=" (0)" Foreground="{DynamicResource TextMuted}" FontWeight="Normal" FontSize="12"/>
+                            </TextBlock>
+                            <Button Content="➕ ŞUBE EKLE" Click="AddBranch_Click" Padding="14,6" DockPanel.Dock="Right"
+                                    Background="#22c55e" Foreground="White" BorderThickness="0"
+                                    FontWeight="Bold" Cursor="Hand"/>
+                        </DockPanel>
+
+                        <TextBlock DockPanel.Dock="Top" FontSize="11" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="0,0,0,14">
+                            Bu PC'nin hizmet verebileceği şubeler. Login ekranında bu listeden seçim yapılır. Şube ID'leri cloud backend'in Branch.id (uuid) değeriyle eşleşmelidir.
+                        </TextBlock>
+
+                        <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="6" Background="#0d1424" MinHeight="120">
+                            <ListBox x:Name="BranchesList" Background="Transparent" BorderThickness="0">
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                        <Setter Property="Padding" Value="0"/>
+                                        <Setter Property="Background" Value="Transparent"/>
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="ListBoxItem">
+                                                    <Border x:Name="Br" Background="{TemplateBinding Background}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1">
+                                                        <ContentPresenter/>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="Br" Property="Background" Value="#16223a"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="14,10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                                                    <Border x:Name="ActiveBadge" Background="#16a34a" CornerRadius="3" Padding="6,2" Margin="10,0,0,0" VerticalAlignment="Center"
+                                                            Visibility="{Binding IsActive, Converter={StaticResource BoolToVis}}">
+                                                        <TextBlock Text="AKTİF" FontSize="9" FontWeight="Bold" Foreground="White"/>
+                                                    </Border>
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding Id}" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                            <Button Grid.Column="2" Content="✏ Düzenle" Click="EditBranch_Click" Tag="{Binding}"
+                                                    Padding="10,5" Margin="6,0,0,0" FontSize="11" Cursor="Hand"
+                                                    Background="#eab308" Foreground="Black" BorderThickness="0"/>
+                                            <Button Grid.Column="3" Content="🗑" Click="DeleteBranch_Click" Tag="{Binding}"
+                                                    Padding="10,5" Margin="6,0,0,0" FontSize="12" Cursor="Hand"
+                                                    Background="#dc2626" Foreground="White" BorderThickness="0"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Border>
+
+                        <TextBlock x:Name="BranchesEmptyText" Text="Listede şube yok. '➕ Şube Ekle' butonuna basın."
+                                   FontSize="12" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center" Margin="0,16,0,0" Visibility="Collapsed"/>
+                    </DockPanel>
+                </TabItem>
+
+                <!-- ========== KAMERALAR ========== -->
+                <TabItem Header="📷 KAMERALAR">
+                    <DockPanel Margin="20,16">
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                            <TextBlock DockPanel.Dock="Left" FontSize="14" FontWeight="Bold" Foreground="#60a5fa" VerticalAlignment="Center">
+                                <Run Text="📷 Kameralar"/>
+                                <Run x:Name="CameraCountRun" Text=" (0)" Foreground="{DynamicResource TextMuted}" FontWeight="Normal" FontSize="12"/>
+                            </TextBlock>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="🔄 Yenile" Click="ReloadCameras_Click" Padding="10,6" Margin="0,0,6,0"
+                                        Background="Transparent" Foreground="{DynamicResource TextSecondary}"
+                                        BorderBrush="{DynamicResource Border}" BorderThickness="1" Cursor="Hand"/>
+                                <Button Content="➕ YENİ KAMERA" Click="AddCamera_Click" Padding="14,6"
+                                        Background="#22c55e" Foreground="White" BorderThickness="0"
+                                        FontWeight="Bold" Cursor="Hand"/>
+                            </StackPanel>
+                        </DockPanel>
+
+                        <Border BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="6" Background="#0d1424">
+                            <ListBox x:Name="CamerasList" Background="Transparent" BorderThickness="0"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                        <Setter Property="Padding" Value="0"/>
+                                        <Setter Property="Background" Value="Transparent"/>
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="ListBoxItem">
+                                                    <Border x:Name="Br" Background="{TemplateBinding Background}" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1">
+                                                        <ContentPresenter/>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="Br" Property="Background" Value="#16223a"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="14,10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <!-- Tip badge -->
+                                            <Border Grid.Column="0" CornerRadius="4" Padding="8,4" VerticalAlignment="Center" Margin="0,0,12,0"
+                                                    Background="{Binding TypeColor}">
+                                                <TextBlock Text="{Binding Type}" FontSize="11" FontWeight="Bold" Foreground="White"/>
+                                            </Border>
+                                            <!-- Ad + IP -->
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                                                <TextBlock FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0">
+                                                    <Run Text="{Binding IpAddress, Mode=OneWay}" FontFamily="Consolas"/>
+                                                    <Run Text=":" Foreground="{DynamicResource TextMuted}"/>
+                                                    <Run Text="{Binding Port, Mode=OneWay}" FontFamily="Consolas"/>
+                                                    <Run Text=" · output:" Foreground="{DynamicResource TextMuted}"/>
+                                                    <Run Text="{Binding OutputId, Mode=OneWay}" FontFamily="Consolas"/>
+                                                    <Run Text=" · " Foreground="{DynamicResource TextMuted}"/>
+                                                    <Run Text="{Binding SourceLabel, Mode=OneWay}"/>
+                                                </TextBlock>
+                                            </StackPanel>
+                                            <!-- Test buton -->
+                                            <Button Grid.Column="2" Content="🔍 Test" Click="TestCamera_Click" Tag="{Binding}"
+                                                    Padding="8,4" Margin="6,0,0,0" FontSize="11" Cursor="Hand"
+                                                    Background="#0ea5e9" Foreground="White" BorderThickness="0"/>
+                                            <!-- Düzenle -->
+                                            <Button Grid.Column="3" Content="✏ Düzenle" Click="EditCamera_Click" Tag="{Binding}"
+                                                    Padding="8,4" Margin="6,0,0,0" FontSize="11" Cursor="Hand"
+                                                    Background="#eab308" Foreground="Black" BorderThickness="0"/>
+                                            <!-- Sil -->
+                                            <Button Grid.Column="4" Content="🗑" Click="DeleteCamera_Click" Tag="{Binding}"
+                                                    Padding="8,4" Margin="6,0,0,0" FontSize="11" Cursor="Hand"
+                                                    Background="#dc2626" Foreground="White" BorderThickness="0"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Border>
+
+                        <TextBlock x:Name="CamerasEmptyText" DockPanel.Dock="Bottom" Text="Henüz kamera yok. '➕ Yeni Kamera' butonuna basın."
+                                   FontSize="12" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center" Margin="0,16,0,0" Visibility="Collapsed"/>
+                    </DockPanel>
+                </TabItem>
+
+                <!-- ========== SENKRONİZASYON & SİSTEM ========== -->
+                <TabItem Header="🔄 SENKRONİZASYON">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="32,20">
+                        <StackPanel MaxWidth="640" HorizontalAlignment="Left">
+                            <TextBlock Text="DURUM" FontSize="14" FontWeight="Bold" Foreground="#60a5fa" Margin="0,0,0,12"/>
+
+                            <Border Background="#0d1424" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="6" Padding="14,10">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+                                    </Grid.RowDefinitions>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="220"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Backend:" Foreground="{DynamicResource TextMuted}" FontSize="12"/>
+                                    <TextBlock Grid.Row="0" Grid.Column="1" x:Name="StatBackend" Text="—" FontWeight="Bold" FontSize="12"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Son master pull:" Foreground="{DynamicResource TextMuted}" FontSize="12" Margin="0,6,0,0"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="1" x:Name="StatLastPull" Text="—" FontSize="12" Margin="0,6,0,0"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Son transaction push:" Foreground="{DynamicResource TextMuted}" FontSize="12" Margin="0,6,0,0"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="1" x:Name="StatLastPush" Text="—" FontSize="12" Margin="0,6,0,0"/>
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Kuyrukta bekleyen kayıt:" Foreground="{DynamicResource TextMuted}" FontSize="12" Margin="0,6,0,0"/>
+                                    <TextBlock Grid.Row="3" Grid.Column="1" x:Name="StatPending" Text="—" FontSize="12" Margin="0,6,0,0"/>
+                                </Grid>
+                            </Border>
+
+                            <TextBlock Text="MANUEL SENKRONİZASYON" FontSize="14" FontWeight="Bold" Foreground="#facc15" Margin="0,24,0,12"/>
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="⬇ MASTER VERİYİ ÇEK" Click="PullMaster_Click" Padding="14,10" Margin="0,0,8,0"
+                                        Background="#2563eb" Foreground="White" BorderThickness="0" FontWeight="Bold" Cursor="Hand"/>
+                                <Button Content="⬆ KAYITLARI GÖNDER" Click="PushTransactions_Click" Padding="14,10"
+                                        Background="#22c55e" Foreground="White" BorderThickness="0" FontWeight="Bold" Cursor="Hand"/>
+                            </StackPanel>
+
+                            <TextBlock Text="CLOUD AYARLARI" FontSize="14" FontWeight="Bold" Foreground="#60a5fa" Margin="0,32,0,12"/>
+
+                            <TextBlock Text="CLOUD BASE URL" Style="{StaticResource FormLabel}"/>
+                            <TextBox x:Name="CloudBaseUrlBox" Style="{StaticResource FormInput}"/>
+                            <TextBlock Text="Backend API adresi (https://otopark.ertansa.com.tr)." Style="{StaticResource FormHelp}"/>
+
+                            <TextBlock Text="SYNC API KEY" Style="{StaticResource FormLabel}"/>
+                            <TextBox x:Name="CloudApiKeyBox" Style="{StaticResource FormInput}" FontFamily="Consolas"/>
+                            <TextBlock Text="x-api-key başlığında gönderilir. Cloud admin tarafından sağlanır." Style="{StaticResource FormHelp}"/>
+
+                            <TextBlock Text="GÜNCELLEME FEED URL" Style="{StaticResource FormLabel}"/>
+                            <TextBox x:Name="UpdateFeedUrlBox" Style="{StaticResource FormInput}"/>
+                            <TextBlock Text="Oto-güncelleme kaynağı (örn: https://otopark.ertansa.com.tr/updates). Site değişirse burayı da güncelleyin. Boş = oto-güncelleme kapalı." Style="{StaticResource FormHelp}"/>
+
+                            <TextBlock Text="MASTER PULL ARALIK (DK)" Style="{StaticResource FormLabel}"/>
+                            <TextBox x:Name="PullIntervalBox" Style="{StaticResource FormInput}" MaxLength="3"/>
+
+                            <TextBlock Text="TRANSACTION PUSH CRON" Style="{StaticResource FormLabel}"/>
+                            <TextBox x:Name="PushCronBox" Style="{StaticResource FormInput}" FontFamily="Consolas"/>
+                            <TextBlock Text="Cron ifadesi (örn: * * * * * = her dakika, 0 * * * * = saatte bir). UTC'ye göre değerlendirilir." Style="{StaticResource FormHelp}"/>
+
+                            <Separator Margin="0,24,0,24" Background="{DynamicResource Border}"/>
+
+                            <TextBlock Text="SİSTEM" FontSize="14" FontWeight="Bold" Foreground="#94a3b8" Margin="0,0,0,8"/>
+                            <TextBlock x:Name="VersionText" Text="—" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                            <TextBlock x:Name="LogPathText" Text="—" FontSize="11" Foreground="{DynamicResource TextMuted}" FontFamily="Consolas" Margin="0,4,0,0"/>
+                            <TextBlock x:Name="DbPathText" Text="—" FontSize="11" Foreground="{DynamicResource TextMuted}" FontFamily="Consolas" Margin="0,2,0,0"/>
+                            <TextBlock x:Name="SettingsPathText" Text="—" FontSize="11" Foreground="{DynamicResource TextMuted}" FontFamily="Consolas" Margin="0,2,0,0"/>
+
+                            <Button Content="💾 KAYDET" Click="SaveSync_Click" Margin="0,24,0,0" Padding="0,12"
+                                    Background="#22c55e" Foreground="White" BorderThickness="0"
+                                    FontSize="13" FontWeight="Bold" Cursor="Hand"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+            </TabControl>
+        </DockPanel>
+    </Border>
+</Window>
