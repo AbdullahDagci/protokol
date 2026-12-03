@@ -47,3 +47,5 @@ backend/prisma/migrations/dev.db
 *.tmp
 *.swp
 *.sql
+# Prisma migration'ları repoda olmalı
+!backend/prisma/migrations/**/migration.sql
