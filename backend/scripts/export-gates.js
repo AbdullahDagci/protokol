@@ -1,4 +1,4 @@
-const { prisma } = require('./src/config/database');
+const { prisma } = require('../src/config/database');
 (async () => {
   const gates = await prisma.gate.findMany({ include: { branch: true } });
   console.log(JSON.stringify(gates, null, 2));

@@ -1,5 +1,5 @@
 require('dotenv').config();
-const { HikvisionISAPI } = require('./src/services/hikvision.service');
+const { HikvisionISAPI } = require('../src/services/hikvision.service');
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 

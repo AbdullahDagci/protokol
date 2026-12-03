@@ -8,22 +8,31 @@
     .\deploy-server.ps1 -SkipFrontend            (sadece backend)
     .\deploy-server.ps1 -DesktopPackage D:\_upload   (desktop guncelleme paketlerini /updates'e koy)
     .\deploy-server.ps1 -SkipPull                (git pull yapmadan, mevcut koddan)
+    .\deploy-server.ps1 -CleanupOnly             (sadece site kokundeki fazlaliklari arsive tasi)
 
   Akis:
     1. Repo'yu GitHub'dan ceker (git pull --ff-only)
     2. Frontend'i derler (backend durdurulmadan once - kesinti kisa olsun)
     3. Veritabani yedegi alir (pg_dump)
-    4. Backend: pm2 stop -> kodu canliya aynalar -> npm ci -> prisma generate -> prisma migrate deploy -> pm2 restart
-    5. Frontend: dist -> backend\public  (canli site Node uzerinden buradan sunulur; /updates korunur)
+    4. Backend: pm2 stop -> yalniz calisma dosyalarini kopyalar (src, prisma, package*.json, web.config)
+       -> npm ci -> prisma generate -> prisma migrate deploy -> pm2 restart
+    5. Frontend: yalniz derlenmis dist -> backend\public  (/updates korunur)
     6. Saglik kontrolu
+    7. Canli klasorde calisma icin gerekmeyen her sey (kaynak kopyalari, eski dosyalar) SILINMEZ,
+       ArchiveDir altina tasinir (geri alinabilir).
 
-  Canlidaki .env, logs, node_modules (yeniden kurulur), public\updates ve yuklenen fotograflara DOKUNULMAZ.
+  Canli klasor yapisi (yalniz bunlar kalir):
+    <SiteDir>\web.config
+    <SiteDir>\backend\  .env  web.config (IIS sitesi: tum istekleri Node'a yonlendirir)  package.json  package-lock.json
+                        src\ (Node calistirir)  prisma\ (sema + migration)  node_modules\  public\ (arayuz + updates)  logs\
+  Canlidaki .env, logs, public\updates ve yuklenen fotograflara (D:\parknet-uploads) DOKUNULMAZ.
 #>
 [CmdletBinding()]
 param(
     [string]$SiteDir    = 'C:\inetpub\wwwroot\otopark.erzurum.bel.tr',
     [string]$Pm2App     = 'parknet-backend',
     [string]$BackupDir  = 'C:\Backups\PostgreSQL\parknet-deploy',
+    [string]$ArchiveDir = 'C:\Backups\otopark-arsiv',
     [string]$PgBin      = 'C:\Program Files\PostgreSQL\18\bin',
     [string]$HealthUrl  = 'http://127.0.0.1:3000/api/health',
     [string]$DesktopPackage,          # desktop release.ps1 ciktisi (_upload klasoru)
@@ -31,6 +40,7 @@ param(
     [switch]$SkipBackup,
     [switch]$SkipBackend,
     [switch]$SkipFrontend,
+    [switch]$CleanupOnly,             # yalniz site kokunu toparla (eski kodla da guvenli)
     [switch]$NoPm2,                   # pm2 komutlarini atla (test icin)
     [switch]$Yes                      # onay sorularini otomatik EVET kabul et
 )
@@ -40,6 +50,11 @@ $Repo        = $PSScriptRoot
 $LiveBackend = Join-Path $SiteDir 'backend'
 $LivePublic  = Join-Path $LiveBackend 'public'
 $Stamp       = Get-Date -Format 'yyyyMMdd-HHmmss'
+
+# Canli klasorde kalmasi gerekenler (gerisi arsive tasinir)
+$RootKeep    = @('backend', 'web.config')
+$BackendKeep = @('.env', '.env.production', 'web.config', 'package.json', 'package-lock.json',
+                 'src', 'prisma', 'node_modules', 'public', 'logs', 'uploads', 'backups')
 
 function Step($m) { Write-Host ""; Write-Host "==> $m" -ForegroundColor Cyan }
 function Info($m) { Write-Host "    $m" }
@@ -73,6 +88,20 @@ function Confirm-Continue([string]$Msg) {
     if ($r -ne 'EVET') { throw 'Kullanici iptal etti.' }
 }
 
+# Klasorde $Keep disindaki ogeleri arsive TASIR (silmez). Onay ister (-Yes ile sormaz).
+function Move-ToArchive([string]$Dir, [string[]]$Keep, [string]$Label) {
+    if (-not (Test-Path -LiteralPath $Dir)) { return }
+    $extras = @(Get-ChildItem -LiteralPath $Dir -Force | Where-Object { $Keep -notcontains $_.Name })
+    if (-not $extras.Count) { Info "${Label}: fazlalik yok"; return }
+    Warn "${Label} klasorunde calisma icin gerekmeyen ogeler arsive TASINACAK (silinmez):"
+    foreach ($e in $extras) { Info ('- ' + $e.Name + $(if ($e.PSIsContainer) { '\' } else { '' })) }
+    $dest = Join-Path (Join-Path $ArchiveDir $Stamp) $Label
+    Confirm-Continue "Arsive tasinsin mi? ($dest)"
+    New-Item -ItemType Directory -Force $dest | Out-Null
+    foreach ($e in $extras) { Move-Item -LiteralPath $e.FullName -Destination $dest -Force }
+    Info "Arsive tasindi: $dest"
+}
+
 $logDir = Join-Path $Repo 'deploy-logs'
 New-Item -ItemType Directory -Force $logDir | Out-Null
 Start-Transcript -Path (Join-Path $logDir "deploy-$Stamp.log") | Out-Null
@@ -84,15 +113,24 @@ try {
     Step 'On kontroller'
     if (-not (Test-Path (Join-Path $LiveBackend '.env'))) { throw "Canli backend bulunamadi veya .env yok: $LiveBackend" }
     try {
-        $probe = Join-Path $LiveBackend ".deploy-yazma-testi-$Stamp"
+        $probe = Join-Path $SiteDir ".deploy-yazma-testi-$Stamp"
         Set-Content -Path $probe -Value 'x'; Remove-Item $probe -Force
-    } catch { throw "Canli klasore yazilamiyor ($LiveBackend). Betigi YONETICI olarak calistirin (Sunucuya-Deploy.cmd)." }
+    } catch { throw "Canli klasore yazilamiyor ($SiteDir). Betigi YONETICI olarak calistirin (Sunucuya-Deploy.cmd)." }
     foreach ($t in @('git', 'node', 'npm', 'robocopy')) {
         if (-not (Get-Command $t -ErrorAction SilentlyContinue)) { throw "'$t' bulunamadi (PATH)." }
     }
-    if (-not $NoPm2 -and -not $SkipBackend -and -not (Get-Command pm2 -ErrorAction SilentlyContinue)) { throw "'pm2' bulunamadi." }
+    if (-not $NoPm2 -and -not $SkipBackend -and -not $CleanupOnly -and -not (Get-Command pm2 -ErrorAction SilentlyContinue)) { throw "'pm2' bulunamadi." }
     Info "Repo : $Repo"
     Info "Canli: $SiteDir"
+
+    if ($CleanupOnly) {
+        Step 'Site koku toparlaniyor (kaynak kopyalari ve eski dosyalar arsive)'
+        Move-ToArchive $SiteDir $RootKeep 'site-koku'
+        Write-Host ""
+        Write-Host "==================== TOPARLAMA TAMAM ====================" -ForegroundColor Green
+        Stop-Transcript | Out-Null
+        exit 0
+    }
 
     # ---------- 1. Git pull ----------
     if (-not $SkipPull) {
@@ -109,7 +147,6 @@ try {
     Info "Deploy edilecek surum: $commit"
 
     # ---------- 2. Yeni migration var mi? ----------
-    $newMigrations = @()
     if (-not $SkipBackend) {
         $repoMig = @(Get-ChildItem (Join-Path $Repo 'backend\prisma\migrations') -Directory | ForEach-Object Name)
         $liveMigDir = Join-Path $LiveBackend 'prisma\migrations'
@@ -155,11 +192,13 @@ try {
             $backendStopped = $true
             Info "pm2 '$Pm2App' durduruldu"
         }
-        # Repo backend -> canli backend. Haric: gizli ayarlar, loglar, yuklemeler, public (arayuz + /updates), node_modules
-        Mirror (Join-Path $Repo 'backend') $LiveBackend `
-            -ExcludeDirs @('node_modules', 'logs', 'public', 'uploads', 'backups', '.claude') `
-            -ExcludeFiles @('.env', '.env.production', '.env.local')
-        Info 'Kod kopyalandi'
+        # Yalniz calisma icin gerekenler kopyalanir (test/seed/dokuman/Docker dosyalari canliya gitmez)
+        Mirror (Join-Path $Repo 'backend\src')    (Join-Path $LiveBackend 'src')
+        Mirror (Join-Path $Repo 'backend\prisma') (Join-Path $LiveBackend 'prisma')
+        foreach ($f in @('package.json', 'package-lock.json', 'web.config')) {
+            Copy-Item (Join-Path $Repo "backend\$f") (Join-Path $LiveBackend $f) -Force
+        }
+        Info 'Kod kopyalandi (src, prisma, package*.json, web.config)'
         Exec npm @('ci', '--no-audit', '--no-fund') $LiveBackend      # prisma CLI devDependency - dev paketleri de kurulur
         Exec npx @('prisma', 'generate') $LiveBackend
         Exec npx @('prisma', 'migrate', 'deploy') $LiveBackend
@@ -174,9 +213,12 @@ try {
     # ---------- 6. Frontend yayinla ----------
     if (-not $SkipFrontend) {
         Step 'Arayuz yayinlaniyor (backend\public)'
+        # Build'de olmayan ust seviye ogeler (eski sayfalar, yedekler) silinmez, arsive tasinir
+        $publicKeep = @(Get-ChildItem $dist -Force | ForEach-Object Name) + @('updates')
+        Move-ToArchive $LivePublic $publicKeep 'backend-public'
         # Once yeni dosyalar eklenir, sonra eskiler temizlenir (acik sayfalar kirilmasin)
         Mirror $dist $LivePublic -NoPurge
-        Mirror $dist $LivePublic -ExcludeDirs @('updates', '_bak_login')
+        Mirror $dist $LivePublic -ExcludeDirs @('updates')
         Info 'Arayuz guncellendi (/updates korundu)'
     }
 
@@ -203,6 +245,12 @@ try {
         }
         Info 'Backend calisiyor'
     }
+
+    # ---------- 9. Canli klasoru toparla ----------
+    Step 'Canli klasor toparlaniyor'
+    Move-ToArchive $SiteDir $RootKeep 'site-koku'
+    # backend icindeki eski kod artiklari yalniz yeni backend kurulduktan sonra (eski kod bazilarini okuyordu)
+    if (-not $SkipBackend) { Move-ToArchive $LiveBackend $BackendKeep 'backend' }
 
     Write-Host ""
     Write-Host "==================== DEPLOY TAMAM ====================" -ForegroundColor Green

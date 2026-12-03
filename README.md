@@ -4,10 +4,11 @@ Erzurum Büyükşehir Belediyesi otoparklarında **yalnızca kurum ve şirketler
 
 | Klasör | İçerik |
 |---|---|
-| `backend/` | Node.js (Express + Prisma + PostgreSQL) API — `otopark.erzurum.bel.tr` arkasında pm2 ile çalışır |
+| `backend/` | Node.js (Express + Prisma + PostgreSQL) API — `otopark.erzurum.bel.tr` arkasında pm2 ile çalışır. Seed ve operasyon betikleri `backend/scripts/` altında; canlıya gitmez |
 | `frontend/` | React (Vite) yönetim paneli — build çıktısı `backend/public` ve IIS köküne kopyalanır |
 | `desktop/` | ParkNet Desktop (WPF, .NET 8) — şube bilgisayarında ANPR kamera olaylarını işler, bariyeri açar |
-| `web.config` | IIS site kökü yapılandırması (API / Socket.IO reverse proxy + SPA fallback) |
+| `backend/web.config` | Canlı IIS sitesi yapılandırması: tüm istekleri Node'a (port 3000) yönlendirir |
+| `deploy-server.ps1`, `Sunucuya-Deploy.cmd` | Sunucuya deploy (bkz. [DEPLOY.md](DEPLOY.md)) |
 
 ## İşleyiş
 

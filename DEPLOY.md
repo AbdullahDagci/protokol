@@ -14,7 +14,17 @@
 ```
 
 - Canlı backend: `C:\inetpub\wwwroot\otopark.erzurum.bel.tr\backend` (pm2 `parknet-backend`, port 3000).
-- Site tamamen IIS/ARR → Node üzerinden sunulur. Arayüz dosyaları `backend\public` altındadır; desktop güncellemeleri `backend\public\updates` altındadır.
+- IIS sitesi `backend\web.config` ile tüm istekleri ARR üzerinden Node'a yönlendirir. Arayüz `backend\public`'ten, desktop güncellemeleri `backend\public\updates`'ten sunulur.
+- **Kaynak kod yalnızca repoda durur.** Canlı klasörde sadece çalışma dosyaları bulunur:
+
+  ```
+  otopark.erzurum.bel.tr\
+    web.config
+    backend\  .env  web.config  package.json  package-lock.json
+              src\  prisma\  node_modules\  public\ (derlenmiş arayüz + updates\)  logs\
+  ```
+
+  Bunların dışında kalan her şey deploy sırasında **silinmez**, `C:\Backups\otopark-arsiv\<tarih>\` altına taşınır: eski kaynak kopyaları, dokümanlar, test/seed betikleri, eski sayfalar. Bir şey gerekirse oradan geri alınır.
 - Sunucudaki repo kopyasında (`Desktop\protokol`) doğrudan düzenleme yapmayın. Betik, commitlenmemiş değişiklik görürse durur.
 
 ## Rutin deploy (sunucuda)
@@ -29,13 +39,14 @@ Parçalı deploy için yönetici PowerShell'de repo klasöründen çalıştırı
 .\deploy-server.ps1 -SkipBackend      # sadece arayüz
 .\deploy-server.ps1 -SkipFrontend     # sadece backend
 .\deploy-server.ps1 -SkipPull         # GitHub'dan çekmeden, mevcut koddan
+.\deploy-server.ps1 -CleanupOnly      # yalnızca site kökündeki fazlalıkları arşive taşı (koda/DB'ye dokunmaz)
 ```
 
 Her çalıştırmanın kaydı `deploy-logs\` klasörüne yazılır.
 
 **Betiğin dokunmadıkları:** canlı `.env`, `logs\`, `public\updates\`, yüklenen ANPR fotoğrafları (`D:\parknet-uploads`).
 
-**Betiğin sildikleri:** canlı backend klasöründe repoda olmayan dosyalar (eski artıklar) ve `public\` altında yeni build'de olmayan eski arayüz dosyaları.
+**Betiğin arşive taşıdıkları (silmez):** canlı klasörde yukarıdaki yapının dışında kalan her şey. Yeni build'de olmayan eski `assets\` dosyaları ise derleme çıktısı oldukları için doğrudan silinir.
 
 **Hata olursa:** betik ne yapılacağını ekrana yazar. Kısaca:
 - Önceki sürüme dönmek için `git -C <repo> checkout <önceki-commit>` ve ardından `.\deploy-server.ps1 -SkipPull -SkipBackup`.
@@ -102,4 +113,5 @@ Yukarıdaki "Desktop yeni sürüm" adımlarıyla yeni sürümü yayınlayın. Ye
 - Kullanıcılar ekranından ADMIN dışındaki her kullanıcıya şube atayın (0. adımdaki liste).
 - İzinli Plakalar ekranında "Şube atanmamış" görünen kayıtları bir şubeye atayın.
 - `backend\.env` içinde artık kullanılmayan ödeme sağlayıcı / e-fatura değişkenleri ve `ENABLE_ALERT_STREAM` silinebilir (`.env.example` ile karşılaştırın).
-- IIS site kökündeki (`C:\inetpub\wwwroot\otopark.erzurum.bel.tr`) eski kopyalar kullanılmıyor ve silinebilir: `index.html`, `assets\`, `frontend\`, `docs\`, `earsivsablon.xml`, `mesafeli-satis-sozlesmesi.html`, `iptal-ve-iade.html`, `odeme-bilgilendirme.html`. Site `backend\public`'ten sunulur.
+- Site kökündeki eski kaynak kopyaları ve backend'deki eski artıklar (ör. İzibiz `wsdl\`) bu deploy sırasında otomatik olarak arşive taşınır. Kökteki `A.xlsx` de taşınır; gerekiyorsa `C:\Backups\otopark-arsiv\` altından alın.
+- Site kökü toparlaması eski kodu etkilemez. İsterseniz bu deploy'dan önce de `.\deploy-server.ps1 -CleanupOnly` ile yapılabilir.
