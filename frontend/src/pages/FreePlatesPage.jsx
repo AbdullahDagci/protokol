@@ -33,7 +33,7 @@ export default function FreePlatesPage() {
   const [exporting, setExporting] = useState(''); // '' | 'xlsx' | 'pdf'
   const notify = useNotification();
   // Her izinli plaka bir şubeye aittir (şube seçimi zorunlu; kullanıcı yalnız atanmış şubelerini görür).
-  const emptyForm = (br = branches) => ({ plateNumber: '', name: '', description: '', branchId: br.length === 1 ? br[0].id : '', firm: '', department: '', vehicleInfo: '', vehicleKind: '', isActive: true });
+  const emptyForm = (br = branches) => ({ plateNumber: '', name: '', description: '', branchId: br.length === 1 ? br[0].id : '', firm: '', department: '', vehicleInfo: '', vehicleKind: '', ownerType: 'SAHIS', isActive: true });
   const [form, setForm] = useState(emptyForm([]));
 
   useEffect(() => { loadData(); }, []);
@@ -65,7 +65,7 @@ export default function FreePlatesPage() {
   });
 
   const openCreate = () => { setEditingId(null); setForm(emptyForm()); setShowModal(true); };
-  const openEdit = (fp) => { setEditingId(fp.id); setForm({ plateNumber: fp.plateNumber, name: fp.name, description: fp.description || '', branchId: fp.branchId || '', firm: fp.firm || '', department: fp.department || '', vehicleInfo: fp.vehicleInfo || '', vehicleKind: fp.vehicleKind === null || fp.vehicleKind === undefined ? '' : String(fp.vehicleKind), isActive: fp.isActive }); setShowModal(true); };
+  const openEdit = (fp) => { setEditingId(fp.id); setForm({ plateNumber: fp.plateNumber, name: fp.name, description: fp.description || '', branchId: fp.branchId || '', firm: fp.firm || '', department: fp.department || '', vehicleInfo: fp.vehicleInfo || '', vehicleKind: fp.vehicleKind === null || fp.vehicleKind === undefined ? '' : String(fp.vehicleKind), ownerType: fp.ownerType || 'SAHIS', isActive: fp.isActive }); setShowModal(true); };
 
   const handleSave = async () => {
     try {
@@ -261,6 +261,15 @@ export default function FreePlatesPage() {
                   )}
                 </div>
               </div>
+              {editingId && (
+                <div className="form-group">
+                  <label>Kayıt Türü</label>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button type="button" className={`btn ${form.ownerType === 'KURUM' ? 'btn-primary' : 'btn-outline'}`} style={{ flex: 1 }} onClick={() => setForm({ ...form, ownerType: 'KURUM' })}>Kurum</button>
+                    <button type="button" className={`btn ${form.ownerType === 'SAHIS' ? 'btn-primary' : 'btn-outline'}`} style={{ flex: 1 }} onClick={() => setForm({ ...form, ownerType: 'SAHIS' })}>Şahıs</button>
+                  </div>
+                </div>
+              )}
               <div className="form-group">
                 <label>Araç Türü</label>
                 <SearchableSelect

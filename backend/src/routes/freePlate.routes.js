@@ -301,8 +301,12 @@ router.put('/:id', authenticate, authorize('ADMIN', 'MANAGER'), async (req, res,
     if (before.branchId) assertBranchAccess(req, before.branchId);
     else if (req.user.role !== 'ADMIN') return res.status(403).json({ error: 'Bu kayda erişim yetkiniz yok' });
 
-    const { plateNumber, name, description, branchId, institutionId, companyId, isActive, firm, department, vehicleInfo, vehicleKind } = req.body;
+    const { plateNumber, name, description, branchId, institutionId, companyId, isActive, firm, department, vehicleInfo, vehicleKind, ownerType } = req.body;
     const data = {};
+    if (ownerType !== undefined) {
+      if (!['KURUM', 'SAHIS'].includes(ownerType)) return res.status(400).json({ error: 'Geçersiz kayıt türü' });
+      data.ownerType = ownerType;
+    }
     if (plateNumber !== undefined) data.plateNumber = normalizePlate(plateNumber);
     if (name !== undefined) data.name = name;
     if (description !== undefined) data.description = description || null;
