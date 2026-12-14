@@ -51,7 +51,30 @@ function write(req, { action, message, details, branchId = null, entityId = null
   });
 }
 
+/** Otomatik servis eşitlemesi: kullanıcı yok (cron) ya da eşitlemeyi başlatan kullanıcı. */
+function writeSync(actor, { message, details, branchId = null, entityId = null, action }) {
+  return SystemLogService.info('AUDIT', message, details, {
+    userId: actor?.userId || undefined, branchId, action, entityType: 'FreePlate', entityId, ipAddress: actor?.ip,
+  });
+}
+
 module.exports = {
+  syncUpdated: (actor, before, after) => {
+    const changes = diff(before, after);
+    const fields = Object.keys(changes);
+    if (!fields.length) return null;
+    return writeSync(actor, {
+      action: 'SYNC', message: `Servis eşitlemesi: ${after.plateNumber} güncellendi (${fields.join(', ')})`,
+      details: { kaynak: 'MİBOS servis eşitlemesi', plaka: after.plateNumber, degisiklikler: changes }, branchId: after.branchId, entityId: after.id,
+    });
+  },
+
+  syncSummary: (actor, r, plates) => writeSync(actor, {
+    action: 'SYNC',
+    message: `Servis eşitlemesi: ${r.updated} güncellendi, ${r.missing} serviste yok, ${r.conflicts} plaka çakışması`,
+    details: { kaynak: 'MİBOS servis eşitlemesi', ...r, guncellenenPlakalar: plates.slice(0, 200) },
+  }),
+
   created: (req, row) => write(req, {
     action: 'CREATE', message: `İzinli plaka eklendi: ${row.plateNumber}`,
     details: { kayit: snapshot(row) }, branchId: row.branchId, entityId: row.id,

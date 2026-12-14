@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, X, Edit2, Trash2, Building2, User, FileSpreadsheet, FileText, Loader2 } from 'lucide-react';
+import { Plus, X, Edit2, Trash2, Building2, User, FileSpreadsheet, FileText, Loader2, RefreshCw } from 'lucide-react';
 import api from '../utils/api';
 import { useNotification } from '../hooks/useNotification';
 import DataTable from '../components/DataTable';
@@ -80,6 +80,18 @@ export default function FreePlatesPage() {
   const activeFilterCount = [filterBranch, filterFirm, filterDepartment, filterOwner, filterKind].filter(Boolean).length + (filterStatus !== 'active' ? 1 : 0);
   const clearFilters = () => { setFilterBranch(''); setFilterFirm(''); setFilterDepartment(''); setFilterOwner(''); setFilterKind(''); setFilterStatus('active'); };
 
+  // Servisteki güncel bilgileri kurum kayıtlarına uygula (otomatik eşitleme ayrıca periyodik çalışır)
+  const [syncing, setSyncing] = useState(false);
+  const handleSync = async () => {
+    setSyncing(true);
+    try {
+      const r = await api.syncFreePlatesFromService();
+      notify.success(r.updated ? `${r.updated} kayıt servisten güncellendi` : 'Kayıtlar zaten güncel');
+      if (r.updated) await loadData();
+    } catch (err) { notify.error(err.message); }
+    finally { setSyncing(false); }
+  };
+
   // Excel / PDF: mevcut filtrelerle, firma ve daire başkanlığı/müdürlük bazında gruplu
   const handleExport = async (format) => {
     setExporting(format);
@@ -127,6 +139,11 @@ export default function FreePlatesPage() {
           {activeFilterCount > 0 && <> · {activeFilterCount} filtre aktif</>}
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          {serviceBranch && (
+            <button className="btn btn-outline" onClick={handleSync} disabled={syncing} title="Servisteki güncel firma, birim, sürücü ve plaka bilgilerini kurum kayıtlarına uygula">
+              {syncing ? <Loader2 size={16} className="spin" /> : <RefreshCw size={16} />} Servisle Eşitle
+            </button>
+          )}
           <button className="btn btn-excel" onClick={() => handleExport('xlsx')} disabled={!!exporting || filtered.length === 0} title="Filtrelenen kayıtları firma ve birim bazında Excel'e aktar">
             {exporting === 'xlsx' ? <Loader2 size={16} className="spin" /> : <FileSpreadsheet size={16} />} Excel
           </button>

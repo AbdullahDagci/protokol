@@ -320,6 +320,16 @@ async function start() {
       await RecoveryService.recoverStuckVehicles();
     }));
 
+    // MİBOS servisinden eklenen kurum araçlarını güncel tut (varsayılan 6 saatte bir; MIBOS_SYNC_CRON ile değişir)
+    const syncCron = process.env.MIBOS_SYNC_CRON || '15 */6 * * *';
+    if (cron.validate(syncCron)) {
+      cron.schedule(syncCron, () => withCronLock('mibos-sync', 600, async () => {
+        const { syncFromService } = require('./services/freePlateSync.service');
+        const r = await syncFromService();
+        if (r.skipped) logger.warn(`[MİBOS Eşitleme] atlandı: ${r.skipped}`);
+      }));
+    } else logger.warn(`[MİBOS Eşitleme] geçersiz MIBOS_SYNC_CRON: ${syncCron}`);
+
     // Otomatik DB yedekleme (her gün 02:00'de)
     cron.schedule('0 2 * * *', () => withCronLock('db-backup', 600, async () => {
       try {

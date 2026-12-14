@@ -136,6 +136,7 @@ class ApiClient {
   }
   createFreePlate(data) { return this.post('/free-plates', data); }
   updateFreePlate(id, data) { return this.put(`/free-plates/${id}`, data); }
+  syncFreePlatesFromService() { return this.request('POST', '/free-plates/sync-service', {}, { timeout: 60000 }); }
   deleteFreePlate(id) { return this.del(`/free-plates/${id}`); }
   // Excel / PDF çıktısı (firma + daire başkanlığı/müdürlük bazında). format: 'xlsx' | 'pdf'
   async exportFreePlates(format, params = {}) {

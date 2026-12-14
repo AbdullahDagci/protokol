@@ -145,4 +145,4 @@ async function getOptions() {
   return { firms: uniq('firm'), departments: uniq('department') };
 }
 
-module.exports = { getVehicles, getOptions, isConfigured, TASIT_TIP };
+module.exports = { getAllRecords, getVehicles, getOptions, isConfigured, TASIT_TIP };

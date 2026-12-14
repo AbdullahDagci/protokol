@@ -11,6 +11,7 @@ const logger = require('../config/logger');
 const mibos = require('../services/mibos.service');
 const freePlateExport = require('../services/freePlateExport.service');
 const audit = require('../services/freePlateAudit.service');
+const { syncFromService, getServiceBranch } = require('../services/freePlateSync.service');
 
 const PLATE_INCLUDE = {
   branch: { select: { id: true, name: true } },
@@ -53,16 +54,6 @@ function syncWhitelist(branchId, plateNumber, name, add) {
   }).catch(() => {});
 }
 
-
-/** Servisten ekleme yalnız Protokol şubesinde açıktır: PROTOKOL_BRANCH_ID, yoksa adında "protokol" geçen aktif şube. */
-async function getServiceBranch() {
-  const id = process.env.PROTOKOL_BRANCH_ID;
-  if (id) return prisma.branch.findUnique({ where: { id }, select: { id: true, name: true } });
-  return prisma.branch.findFirst({
-    where: { isActive: true, name: { contains: 'protokol', mode: 'insensitive' } },
-    select: { id: true, name: true },
-  });
-}
 
 /** Birçok plakayı, kameraları bir kez çekip sırayla whitelist'e ekler (arka plan, hata yutulur). */
 function syncWhitelistMany(branchId, items) {
@@ -189,6 +180,18 @@ router.post('/from-service', authenticate, authorize('ADMIN', 'MANAGER'), async 
     if (created.length) audit.bulk(req, { source: 'Servisten ekleme', branchId: branch.id, branchName: branch.name, plates: created.map((c) => c.plateNumber), skipped });
     res.status(201).json({ success: true, added: created.length, skipped, notFound: wanted.size - picked.length });
     if (created.length) syncWhitelistMany(branch.id, created);
+  } catch (err) { next(err); }
+});
+
+// Servisle elle eşitle (otomatik eşitleme cron ile de çalışır). Yalnız Protokol şubesine yetkili kullanıcı.
+router.post('/sync-service', authenticate, authorize('ADMIN', 'MANAGER'), async (req, res, next) => {
+  try {
+    const branch = await getServiceBranch();
+    if (!branch) return res.status(404).json({ error: 'Protokol şubesi bulunamadı' });
+    assertBranchAccess(req, branch.id);
+    const result = await syncFromService({ userId: req.user.id, ip: req.ip });
+    if (result.skipped) return res.status(502).json({ error: result.skipped });
+    res.json({ success: true, ...result });
   } catch (err) { next(err); }
 });
 
