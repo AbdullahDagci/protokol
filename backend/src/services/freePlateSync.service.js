@@ -37,7 +37,7 @@ async function updateWhitelist(branchId, oldPlate, newPlate, name) {
 }
 
 /**
- * Eşitleme. Dönüş: { updated, unchanged, missing, conflicts, total } veya { skipped: 'neden' }
+ * Eşitleme. Dönüş: { updated, linked, unchanged, missing, conflicts, total } veya { skipped: 'neden' }
  * @param {object} actor  { userId, ip } — cron'da boş
  */
 async function syncFromService(actor = {}) {
@@ -91,8 +91,38 @@ async function syncFromService(actor = {}) {
     }
   }
 
-  const result = { updated, unchanged, missing, conflicts, total: rows.length };
-  if (updated || missing || conflicts) audit.syncSummary(actor, result, changes);
+  // Eski kayıtlar: servis numarası olmayan, Protokol şubesindeki aktif kayıtlar plakadan eşleştirilir.
+  // Plakası serviste bulunan kayıt Kurum'a çevrilir, servis numarasıyla bağlanır ve bilgileri doldurulur.
+  // Serviste bulunmayanlar (gerçek şahıs kayıtları) olduğu gibi kalır.
+  let linked = 0;
+  const branch = await getServiceBranch();
+  if (branch) {
+    const byPlate = new Map(records.map((r) => [r.plateNumber, r]));
+    const legacy = await prisma.freePlate.findMany({
+      where: { branchId: branch.id, isActive: true, externalId: null },
+      include: { branch: { select: { id: true, name: true } } },
+    });
+    const taken = new Set(rows.map((r) => r.externalId)); // aynı servis kaydına iki kayıt bağlanmasın
+    for (const row of legacy) {
+      const rec = byPlate.get(String(row.plateNumber || '').toUpperCase().replace(/\s/g, ''));
+      if (!rec || taken.has(rec.externalId)) continue;
+      taken.add(rec.externalId);
+      const data = { ownerType: 'KURUM', externalId: rec.externalId };
+      if (rec.driver) data.name = rec.driver;
+      if (rec.firm) data.firm = rec.firm;
+      if (rec.department) data.department = rec.department;
+      if (rec.vehicleInfo) data.vehicleInfo = rec.vehicleInfo;
+      if (rec.vehicleKind !== null && rec.vehicleKind !== undefined) data.vehicleKind = rec.vehicleKind;
+      const after = await prisma.freePlate.update({ where: { id: row.id }, data, include: { branch: { select: { id: true, name: true } } } });
+      linked++;
+      audit.syncUpdated(actor, row, after);
+      changes.push(after.plateNumber);
+      if (data.name && data.name !== row.name) updateWhitelist(row.branchId, row.plateNumber, after.plateNumber, after.name).catch(() => {});
+    }
+  }
+
+  const result = { updated, linked, unchanged, missing, conflicts, total: rows.length };
+  if (updated || linked || missing || conflicts) audit.syncSummary(actor, result, changes);
   logger.info(`[MİBOS Eşitleme] ${JSON.stringify(result)}`);
   return result;
 }

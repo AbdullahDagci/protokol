@@ -71,7 +71,7 @@ module.exports = {
 
   syncSummary: (actor, r, plates) => writeSync(actor, {
     action: 'SYNC',
-    message: `Servis eşitlemesi: ${r.updated} güncellendi, ${r.missing} serviste yok, ${r.conflicts} plaka çakışması`,
+    message: `Servis eşitlemesi: ${r.updated} güncellendi, ${r.linked || 0} eski kayıt servisle eşleştirildi, ${r.missing} serviste yok, ${r.conflicts} plaka çakışması`,
     details: { kaynak: 'MİBOS servis eşitlemesi', ...r, guncellenenPlakalar: plates.slice(0, 200) },
   }),
 
