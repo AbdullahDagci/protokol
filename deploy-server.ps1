@@ -135,7 +135,8 @@ try {
     # ---------- 1. Git pull ----------
     if (-not $SkipPull) {
         Step 'GitHub''dan son kod cekiliyor'
-        $dirty = git -C $Repo status --porcelain
+        # Yalniz takip edilen dosyalardaki degisiklikler engeller (takip edilmeyen dosyalar pull'u etkilemez)
+        $dirty = git -C $Repo status --porcelain --untracked-files=no
         if ($dirty) {
             Warn 'Bu sunucudaki repo klasorunde commitlenmemis degisiklik var:'
             $dirty | ForEach-Object { Info $_ }
