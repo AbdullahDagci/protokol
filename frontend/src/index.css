@@ -301,6 +301,12 @@ tfoot td { padding:12px 14px; font-size:13px; font-weight:700; white-space:nowra
 .btn-outline:hover { border-color:var(--text-secondary); color:var(--text-primary); }
 .btn-danger { background:rgba(248,113,113,0.1); border:1px solid rgba(248,113,113,0.2); color:var(--accent-red); }
 .btn-sm { padding:6px 14px; font-size:12px; }
+/* Dışa aktarma düğmeleri: Excel yeşil, PDF kırmızı */
+.btn-excel { background:#16a34a; border:1px solid #16a34a; color:#fff; }
+.btn-excel:hover:not(:disabled) { background:#15803d; border-color:#15803d; }
+.btn-pdf { background:#dc2626; border:1px solid #dc2626; color:#fff; }
+.btn-pdf:hover:not(:disabled) { background:#b91c1c; border-color:#b91c1c; }
+.btn-excel:disabled, .btn-pdf:disabled { opacity:0.55; cursor:not-allowed; }
 
 /* Search */
 .search-bar { position:relative; max-width:320px; }

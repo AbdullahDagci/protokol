@@ -127,10 +127,10 @@ export default function FreePlatesPage() {
           {activeFilterCount > 0 && <> · {activeFilterCount} filtre aktif</>}
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <button className="btn btn-outline" onClick={() => handleExport('xlsx')} disabled={!!exporting || filtered.length === 0} title="Filtrelenen kayıtları firma ve birim bazında Excel'e aktar">
+          <button className="btn btn-excel" onClick={() => handleExport('xlsx')} disabled={!!exporting || filtered.length === 0} title="Filtrelenen kayıtları firma ve birim bazında Excel'e aktar">
             {exporting === 'xlsx' ? <Loader2 size={16} className="spin" /> : <FileSpreadsheet size={16} />} Excel
           </button>
-          <button className="btn btn-outline" onClick={() => handleExport('pdf')} disabled={!!exporting || filtered.length === 0} title="Filtrelenen kayıtları firma ve birim bazında PDF olarak al">
+          <button className="btn btn-pdf" onClick={() => handleExport('pdf')} disabled={!!exporting || filtered.length === 0} title="Filtrelenen kayıtları firma ve birim bazında PDF olarak al">
             {exporting === 'pdf' ? <Loader2 size={16} className="spin" /> : <FileText size={16} />} PDF
           </button>
           <span style={{ width: 1, height: 26, background: 'var(--border)', margin: '0 4px' }} />

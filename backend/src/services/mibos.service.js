@@ -72,7 +72,9 @@ async function requestList() {
 
 /** Servis kaydını arayüzün/DB'nin ihtiyaç duyduğu alanlara indirger. */
 function mapRow(r) {
-  const plateNumber = normalizePlate(r.tplaka);
+  // Servis bazı kayıtlarda "GÜNCEL(ESKİ)" döner (örn. "25 AEN 693 (25 EB 665)"): yalnız parantezden önceki güncel plaka alınır.
+  const raw = String(r.tplaka || '');
+  const plateNumber = normalizePlate(raw.split('(')[0]) || normalizePlate(raw.replace(/[()]/g, ''));
   const kind = Number(r.tasittip);
   return {
     externalId: String(r.numara),
@@ -96,7 +98,13 @@ async function getVehicles({ force = false } = {}) {
   if (!force && listCache.items && Date.now() - listCache.fetchedAt < LIST_TTL_MS) return listCache.items;
   try {
     const rows = await requestList();
-    const items = rows.map(mapRow).filter((v) => v.plateNumber.length >= 5);
+    // Aynı güncel plaka servisteki birden çok kayıtta geçerse ilki alınır (bir plaka = bir izinli plaka kaydı)
+    const seen = new Set();
+    const items = rows.map(mapRow).filter((v) => {
+      if (v.plateNumber.length < 5 || seen.has(v.plateNumber)) return false;
+      seen.add(v.plateNumber);
+      return true;
+    });
     listCache = { items, fetchedAt: Date.now() };
     return items;
   } catch (err) {
