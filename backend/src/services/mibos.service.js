@@ -18,18 +18,23 @@ const TASIT_TIP = { 0: 'Kurum Aracı', 1: 'Kiralık Araç', 2: 'Şirket Aracı' 
 let tokenCache = { value: null, expiresAt: 0 };
 let listCache = { items: null, fetchedAt: 0 };
 
-// Motorlu taşıt olmayanlar (römork/dorse, golf aracı vb.): servis listesinde gösterilmez.
-// Varsayılanı değiştirmek için .env: MIBOS_EXCLUDE_TYPES=RÖMORK,YARI RÖMORK,TREYLER,GOLF ARACI  (boş = hiçbirini çıkarma)
-const DEFAULT_EXCLUDED_TYPES = ['RÖMORK', 'YARI RÖMORK', 'TREYLER', 'GOLF ARACI'];
+// Servis listesine yalnız binek/hafif araç cinsleri gelir; diğer tüm cinsler (kamyon, otobüs, minibüs, çekici, römork,
+// itfaiye, mikser, iş makinesi vb.) hiç gösterilmez ve eklenemez.
+// Değiştirmek için .env: MIBOS_INCLUDE_TYPES=OTOMOBİL,JEEP,PİCK-UP,KAMYONET,PANELVAN,HAFİF TİCARİ  (boş = cins süzgeci yok)
+const DEFAULT_INCLUDED_TYPES = ['OTOMOBİL', 'JEEP', 'PİCK-UP', 'KAMYONET', 'PANELVAN', 'HAFİF TİCARİ'];
 const trUpper = (s) => String(s || '').toLocaleUpperCase('tr').replace(/\s+/g, ' ').trim();
-const excludedTypes = () => {
-  const raw = process.env.MIBOS_EXCLUDE_TYPES;
-  const list = raw === undefined ? DEFAULT_EXCLUDED_TYPES : raw.split(',');
+const includedTypes = () => {
+  const raw = process.env.MIBOS_INCLUDE_TYPES;
+  const list = raw === undefined ? DEFAULT_INCLUDED_TYPES : raw.split(',');
   return new Set(list.map(trUpper).filter(Boolean));
 };
 // Türk plakası: il kodu (01-81) + 1-3 harf + 2-4 rakam. "CASELLİ ... RÖMORK-1", "16-00-15-0425" gibi plaka olmayanları eler.
 const PLATE_RE = /^(0[1-9]|[1-7][0-9]|8[01])[A-Z]{1,3}\d{2,4}$/;
-const isVehicle = (v) => PLATE_RE.test(v.plateNumber) && !excludedTypes().has(trUpper(v.type));
+const isVehicle = (v) => {
+  if (!PLATE_RE.test(v.plateNumber)) return false;
+  const allowed = includedTypes();
+  return allowed.size === 0 || allowed.has(trUpper(v.type));
+};
 
 const normalizePlate = (p) => String(p || '').toUpperCase().replace(/\s/g, '').trim();
 const clean = (s) => (s == null ? '' : String(s).trim());
@@ -128,7 +133,7 @@ async function getAllRecords({ force = false } = {}) {
   }
 }
 
-/** Eklenebilir taşıtlar: plaka biçimine uyan ve römork/golf aracı gibi taşıt olmayan cinsler hariç. */
+/** Eklenebilir araçlar: plaka biçimine uyan ve izinli binek/hafif araç cinslerinden olanlar. */
 async function getVehicles(opts = {}) {
   return (await getAllRecords(opts)).filter(isVehicle);
 }
