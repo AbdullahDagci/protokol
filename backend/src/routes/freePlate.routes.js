@@ -8,11 +8,21 @@ const { prisma } = require('../config/database');
 const { authenticate, authorize, enforceBranch, branchFilter, assertBranchAccess } = require('../middleware/auth');
 const { HikvisionISAPI } = require('../services/hikvision.service');
 const logger = require('../config/logger');
+const mibos = require('../services/mibos.service');
+const freePlateExport = require('../services/freePlateExport.service');
+const audit = require('../services/freePlateAudit.service');
 
 const PLATE_INCLUDE = {
   branch: { select: { id: true, name: true } },
   institution: { select: { id: true, name: true } },
   company: { select: { id: true, name: true } },
+};
+
+/** Araç türü (servis tasittip): 0 Kurum Aracı, 1 Kiralık Araç, 2 Şirket Aracı. Boş → null; geçersiz → undefined */
+const parseKind = (v) => {
+  if (v === '' || v === null || v === undefined) return null;
+  const n = Number(v);
+  return [0, 1, 2].includes(n) ? n : undefined;
 };
 
 const normalizePlate = (p) => String(p || '').toUpperCase().replace(/\s/g, '').trim();
@@ -39,6 +49,29 @@ function syncWhitelist(branchId, plateNumber, name, add) {
       const isapi = new HikvisionISAPI(camera);
       const op = add ? isapi.addToWhitelist(plateNumber, name) : isapi.removeFromWhitelist(plateNumber);
       op.catch((err) => logger.warn(`Whitelist ${add ? 'ekleme' : 'silme'} başarısız (${camera.ipAddress}): ${err.message}`));
+    }
+  }).catch(() => {});
+}
+
+
+/** Servisten ekleme yalnız Protokol şubesinde açıktır: PROTOKOL_BRANCH_ID, yoksa adında "protokol" geçen aktif şube. */
+async function getServiceBranch() {
+  const id = process.env.PROTOKOL_BRANCH_ID;
+  if (id) return prisma.branch.findUnique({ where: { id }, select: { id: true, name: true } });
+  return prisma.branch.findFirst({
+    where: { isActive: true, name: { contains: 'protokol', mode: 'insensitive' } },
+    select: { id: true, name: true },
+  });
+}
+
+/** Birçok plakayı, kameraları bir kez çekip sırayla whitelist'e ekler (arka plan, hata yutulur). */
+function syncWhitelistMany(branchId, items) {
+  prisma.camera.findMany({ where: { isActive: true, branchId } }).then(async (cameras) => {
+    for (const it of items) {
+      for (const camera of cameras) {
+        try { await new HikvisionISAPI(camera).addToWhitelist(it.plateNumber, it.name); }
+        catch (err) { logger.warn(`Whitelist ekleme başarısız (${camera.ipAddress}): ${err.message}`); }
+      }
     }
   }).catch(() => {});
 }
@@ -70,10 +103,154 @@ router.get('/', authenticate, enforceBranch, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+
+// Servisten ekleme açık mı? → { branch: {id,name} | null }  (yalnız kullanıcının erişebildiği Protokol şubesi)
+router.get('/service-info', authenticate, authorize('ADMIN', 'MANAGER'), async (req, res, next) => {
+  try {
+    const branch = await getServiceBranch();
+    let allowed = !!branch;
+    if (branch) { try { assertBranchAccess(req, branch.id); } catch { allowed = false; } }
+    res.json({ branch: allowed ? branch : null, configured: mibos.isConfigured() });
+  } catch (err) { next(err); }
+});
+
+// Elle ekleme formu için firma / daire başkanlığı-müdürlük seçenekleri (tüm şubeler; araç/plaka verisi içermez).
+// Servis erişilemezse boş döner — arayüz serbest metne düşer.
+router.get('/service-options', authenticate, authorize('ADMIN', 'MANAGER'), async (req, res) => {
+  try { res.json(await mibos.getOptions()); }
+  catch (err) { logger.warn(`Servis seçenekleri alınamadı: ${err.message}`); res.json({ firms: [], departments: [] }); }
+});
+
+// Servisteki araç listesi (Protokol şubesi). Şubede zaten aktif kayıtlı plakalar listeye dahil edilmez.
+router.get('/service-vehicles', authenticate, authorize('ADMIN', 'MANAGER'), async (req, res, next) => {
+  try {
+    const branch = await getServiceBranch();
+    if (!branch) return res.status(404).json({ error: 'Protokol şubesi bulunamadı' });
+    assertBranchAccess(req, branch.id);
+
+    let vehicles;
+    try { vehicles = await mibos.getVehicles({ force: req.query.refresh === '1' }); }
+    catch (err) { return res.status(502).json({ error: `Araç servisine ulaşılamadı: ${err.message}` }); }
+
+    const existing = await prisma.freePlate.findMany({
+      where: { branchId: branch.id, isActive: true }, select: { plateNumber: true },
+    });
+    const have = new Set(existing.map((e) => normalizePlate(e.plateNumber)));
+    res.json({
+      branch,
+      vehicles: vehicles.filter((v) => !have.has(v.plateNumber)),
+    });
+  } catch (err) { next(err); }
+});
+
+// Seçilen servis araçlarını ücretsiz plaka olarak ekle (ownerType = KURUM).
+// Plaka/birim bilgisi istemciden değil servisten alınır; istemci yalnız externalId listesi gönderir.
+router.post('/from-service', authenticate, authorize('ADMIN', 'MANAGER'), async (req, res, next) => {
+  try {
+    const { externalIds } = req.body;
+    if (!Array.isArray(externalIds) || externalIds.length === 0) return res.status(400).json({ error: 'Araç seçilmedi' });
+    if (externalIds.length > 1000) return res.status(400).json({ error: 'Tek seferde en fazla 1000 araç eklenebilir' });
+
+    const branch = await getServiceBranch();
+    if (!branch) return res.status(404).json({ error: 'Protokol şubesi bulunamadı' });
+    assertBranchAccess(req, branch.id);
+
+    let vehicles;
+    try { vehicles = await mibos.getVehicles(); }
+    catch (err) { return res.status(502).json({ error: `Araç servisine ulaşılamadı: ${err.message}` }); }
+
+    const wanted = new Set(externalIds.map(String));
+    const picked = vehicles.filter((v) => wanted.has(v.externalId));
+
+    const existing = await prisma.freePlate.findMany({
+      where: { branchId: branch.id, isActive: true }, select: { plateNumber: true },
+    });
+    const have = new Set(existing.map((e) => normalizePlate(e.plateNumber)));
+
+    const created = [];
+    let skipped = 0;
+    for (const v of picked) {
+      if (have.has(v.plateNumber)) { skipped++; continue; }
+      have.add(v.plateNumber); // seçimde aynı plaka iki kez geldiyse
+      // Sürücü (ad soyad): servisteki şoför; yoksa boş bırakılır
+      const name = v.driver || '';
+      await prisma.freePlate.create({
+        data: {
+          plateNumber: v.plateNumber, name,
+          branchId: branch.id, isActive: true,
+          ownerType: 'KURUM', department: v.department || null, firm: v.firm || null,
+          vehicleInfo: v.vehicleInfo || null,
+          vehicleKind: v.vehicleKind, externalId: v.externalId,
+        },
+      });
+      created.push({ plateNumber: v.plateNumber, name: name || v.plateNumber });
+    }
+
+    if (created.length) audit.bulk(req, { source: 'Servisten ekleme', branchId: branch.id, branchName: branch.name, plates: created.map((c) => c.plateNumber), skipped });
+    res.status(201).json({ success: true, added: created.length, skipped, notFound: wanted.size - picked.length });
+    if (created.length) syncWhitelistMany(branch.id, created);
+  } catch (err) { next(err); }
+});
+
+// Excel / PDF çıktısı — firma ve daire başkanlığı/müdürlük bazında gruplu.
+// Filtreler listeyle aynıdır; şube yetkisi branchFilter ile uygulanır.
+router.get('/export', authenticate, enforceBranch, async (req, res, next) => {
+  try {
+    const { format = 'xlsx', firm, department, ownerType, status = 'active', search, vehicleKind } = req.query;
+    if (!['xlsx', 'pdf'].includes(format)) return res.status(400).json({ error: 'Geçersiz biçim (xlsx | pdf)' });
+
+    const where = { ...branchFilter(req) };
+    if (status === 'active') where.isActive = true;
+    else if (status === 'passive') where.isActive = false;
+    if (firm) where.firm = firm;
+    if (department) where.department = department;
+    if (['KURUM', 'SAHIS'].includes(ownerType)) where.ownerType = ownerType;
+    const kindFilter = parseKind(vehicleKind);
+    if (kindFilter !== null && kindFilter !== undefined) where.vehicleKind = kindFilter;
+    if (search) {
+      where.OR = [
+        { plateNumber: { contains: String(search).replace(/\s/g, ''), mode: 'insensitive' } },
+        { name: { contains: String(search), mode: 'insensitive' } },
+        { firm: { contains: String(search), mode: 'insensitive' } },
+        { department: { contains: String(search), mode: 'insensitive' } },
+      ];
+    }
+    const plates = await prisma.freePlate.findMany({ where, include: PLATE_INCLUDE });
+
+    // Başlıkta gösterilecek filtre özeti
+    const parts = [];
+    if (req.query.branchId) {
+      const b = await prisma.branch.findUnique({ where: { id: String(req.query.branchId) }, select: { name: true } });
+      if (b) parts.push(`Şube: ${b.name}`);
+    }
+    if (firm) parts.push(`Firma: ${firm}`);
+    if (department) parts.push(`Birim: ${department}`);
+    if (ownerType) parts.push(`Tür: ${ownerType === 'KURUM' ? 'Kurum' : 'Şahıs'}`);
+    if (kindFilter !== null && kindFilter !== undefined) parts.push(`Araç türü: ${mibos.TASIT_TIP[kindFilter]}`);
+    parts.push(`Durum: ${{ active: 'Aktif', passive: 'Pasif', all: 'Tümü' }[status] || 'Aktif'}`);
+    if (search) parts.push(`Arama: "${search}"`);
+    const meta = { filterText: parts.join('  ·  ') };
+
+    const stamp = new Date().toISOString().slice(0, 10);
+    if (format === 'pdf') {
+      const buf = await freePlateExport.buildPdf(plates, meta);
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="Izinli_Plakalar_${stamp}.pdf"`);
+      return res.send(buf);
+    }
+    const buf = await freePlateExport.buildExcel(plates, meta);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="Izinli_Plakalar_${stamp}.xlsx"`);
+    res.send(buf);
+  } catch (err) { next(err); }
+});
+
 // Yeni izinli plaka ekle
 router.post('/', authenticate, authorize('ADMIN', 'MANAGER'), async (req, res, next) => {
   try {
-    const { plateNumber, name, description, branchId, institutionId, companyId } = req.body;
+    const { plateNumber, name, description, branchId, institutionId, companyId, firm, department, vehicleInfo, vehicleKind } = req.body;
+    const kind = parseKind(vehicleKind);
+    if (kind === undefined) return res.status(400).json({ error: 'Geçersiz araç türü' });
 
     if (!plateNumber || !name) return res.status(400).json({ error: 'Plaka ve isim gerekli' });
     if (!branchId) return res.status(400).json({ error: 'Şube seçimi zorunlu' });
@@ -96,6 +273,10 @@ router.post('/', authenticate, authorize('ADMIN', 'MANAGER'), async (req, res, n
         plateNumber: normalized,
         name,
         description: description || null,
+        firm: firm || null,
+        department: department || null,
+        vehicleInfo: vehicleInfo || null,
+        vehicleKind: kind,
         institutionId: institutionId || null,
         companyId: companyId || null,
         branchId,
@@ -104,6 +285,7 @@ router.post('/', authenticate, authorize('ADMIN', 'MANAGER'), async (req, res, n
       include: PLATE_INCLUDE,
     });
 
+    audit.created(req, freePlate);
     res.status(201).json(freePlate);
     syncWhitelist(branchId, normalized, name, true);
   } catch (err) { next(err); }
@@ -112,18 +294,26 @@ router.post('/', authenticate, authorize('ADMIN', 'MANAGER'), async (req, res, n
 // İzinli plaka güncelle
 router.put('/:id', authenticate, authorize('ADMIN', 'MANAGER'), async (req, res, next) => {
   try {
-    const before = await prisma.freePlate.findUnique({ where: { id: req.params.id } });
+    const before = await prisma.freePlate.findUnique({ where: { id: req.params.id }, include: PLATE_INCLUDE });
     if (!before) return res.status(404).json({ error: 'İzinli plaka bulunamadı' });
 
     // Şubesiz (eski global) kaydı yalnız ADMIN düzenleyebilir; diğerleri yalnız kendi şubesindekini.
     if (before.branchId) assertBranchAccess(req, before.branchId);
     else if (req.user.role !== 'ADMIN') return res.status(403).json({ error: 'Bu kayda erişim yetkiniz yok' });
 
-    const { plateNumber, name, description, branchId, institutionId, companyId, isActive } = req.body;
+    const { plateNumber, name, description, branchId, institutionId, companyId, isActive, firm, department, vehicleInfo, vehicleKind } = req.body;
     const data = {};
     if (plateNumber !== undefined) data.plateNumber = normalizePlate(plateNumber);
     if (name !== undefined) data.name = name;
     if (description !== undefined) data.description = description || null;
+    if (firm !== undefined) data.firm = firm || null;
+    if (department !== undefined) data.department = department || null;
+    if (vehicleInfo !== undefined) data.vehicleInfo = vehicleInfo || null;
+    if (vehicleKind !== undefined) {
+      const kind = parseKind(vehicleKind);
+      if (kind === undefined) return res.status(400).json({ error: 'Geçersiz araç türü' });
+      data.vehicleKind = kind;
+    }
     if (institutionId !== undefined) data.institutionId = institutionId || null;
     if (companyId !== undefined) data.companyId = companyId || null;
     if (isActive !== undefined) data.isActive = !!isActive;
@@ -151,6 +341,7 @@ router.put('/:id', authenticate, authorize('ADMIN', 'MANAGER'), async (req, res,
     }
 
     const freePlate = await prisma.freePlate.update({ where: { id: req.params.id }, data, include: PLATE_INCLUDE });
+    audit.updated(req, before, freePlate);
     res.json(freePlate);
 
     // Kamera whitelist senkronu: eski konumdan çıkar, yeni konuma (aktifse) ekle
@@ -163,12 +354,13 @@ router.put('/:id', authenticate, authorize('ADMIN', 'MANAGER'), async (req, res,
 // İzinli plaka sil (soft delete)
 router.delete('/:id', authenticate, authorize('ADMIN', 'MANAGER'), async (req, res, next) => {
   try {
-    const freePlate = await prisma.freePlate.findUnique({ where: { id: req.params.id } });
+    const freePlate = await prisma.freePlate.findUnique({ where: { id: req.params.id }, include: PLATE_INCLUDE });
     if (!freePlate) return res.status(404).json({ error: 'İzinli plaka bulunamadı' });
     if (freePlate.branchId) assertBranchAccess(req, freePlate.branchId);
     else if (req.user.role !== 'ADMIN') return res.status(403).json({ error: 'Bu kayda erişim yetkiniz yok' });
 
     await prisma.freePlate.update({ where: { id: req.params.id }, data: { isActive: false } });
+    audit.deleted(req, freePlate);
     res.json({ message: 'İzinli plaka silindi' });
     syncWhitelist(freePlate.branchId, freePlate.plateNumber, freePlate.name, false);
   } catch (err) { next(err); }
@@ -214,6 +406,7 @@ router.post('/bulk-import', authenticate, authorize('ADMIN', 'MANAGER'), uploadF
       imported++;
     }
 
+    if (imported) audit.bulk(req, { source: 'Toplu import', branchId, plates: rows.map((r) => r.plate), skipped });
     res.json({ success: true, imported, skipped, errors, total: rows.length + errors.length });
   } catch (err) { next(err); }
 });

@@ -137,6 +137,29 @@ class ApiClient {
   createFreePlate(data) { return this.post('/free-plates', data); }
   updateFreePlate(id, data) { return this.put(`/free-plates/${id}`, data); }
   deleteFreePlate(id) { return this.del(`/free-plates/${id}`); }
+  // Excel / PDF çıktısı (firma + daire başkanlığı/müdürlük bazında). format: 'xlsx' | 'pdf'
+  async exportFreePlates(format, params = {}) {
+    const q = new URLSearchParams({ format });
+    Object.entries(params).forEach(([k, v]) => { if (v) q.set(k, v); });
+    q.set('_t', Date.now());
+    const res = await fetch(`${BASE_URL}/free-plates/export?${q.toString()}`, {
+      headers: { 'Authorization': `Bearer ${this.getToken()}` },
+      cache: 'no-store',
+    });
+    if (!res.ok) throw new Error(format === 'pdf' ? 'PDF oluşturulamadı' : 'Excel indirme başarısız');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const m = (res.headers.get('content-disposition') || '').match(/filename="?([^"]+)"?/);
+    a.download = m ? m[1] : `Izinli_Plakalar.${format}`;
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+  }
+  getFreePlateServiceOptions() { return this.get('/free-plates/service-options'); }
+  getFreePlateServiceInfo() { return this.get('/free-plates/service-info'); }
+  getServiceVehicles(refresh = false) { return this.get(`/free-plates/service-vehicles${refresh ? '?refresh=1' : ''}`); }
+  addFreePlatesFromService(externalIds) { return this.post('/free-plates/from-service', { externalIds }); }
   bulkImportFreePlates(file, branchId) {
     const fd = new FormData();
     fd.append('file', file);

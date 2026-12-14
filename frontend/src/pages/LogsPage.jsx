@@ -3,10 +3,10 @@ import api from '../utils/api';
 import DataTable from '../components/DataTable';
 
 const CATEGORY_LABELS = {
-  VEHICLE: 'Araç', BLACKLIST: 'Kara Liste', SYSTEM: 'Sistem',
+  VEHICLE: 'Araç', BLACKLIST: 'Kara Liste', SYSTEM: 'Sistem', AUDIT: 'Denetim',
 };
 const CATEGORY_COLORS = {
-  VEHICLE: 'var(--accent-cyan)', BLACKLIST: 'var(--accent-red)', SYSTEM: 'var(--text-muted)',
+  VEHICLE: 'var(--accent-cyan)', BLACKLIST: 'var(--accent-red)', SYSTEM: 'var(--text-muted)', AUDIT: 'var(--accent-orange)',
 };
 const LEVEL_COLORS = { INFO: 'var(--accent-cyan)', WARN: 'var(--accent-orange)', ERROR: 'var(--accent-red)' };
 
@@ -45,6 +45,7 @@ export default function LogsPage() {
         {CATEGORY_LABELS[v] || v}
       </span>
     )},
+    { key: 'userName', label: 'Kullanıcı', render: (v) => v || '-', style: { fontSize: 12, whiteSpace: 'nowrap', fontWeight: 600 } },
     { key: 'level', label: 'Seviye', render: (v) => (
       <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 6px', borderRadius: 4,
         background: `${LEVEL_COLORS[v] || 'var(--text-muted)'}20`, color: LEVEL_COLORS[v] || 'var(--text-muted)' }}>

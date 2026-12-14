@@ -576,3 +576,6 @@ tfoot td { padding:12px 14px; font-size:13px; font-weight:700; white-space:nowra
 .camera-feed-label { position:absolute; top:8px; left:8px; background:rgba(0,0,0,.65); color:#fff; font-size:11px; font-weight:600; padding:3px 10px; border-radius:4px; z-index:1; letter-spacing:.3px; }
 .camera-feed-empty { flex-direction:column; gap:8px; color:var(--text-muted); font-size:12px; border:1px dashed var(--border); background:var(--bg-secondary); }
 .camera-feed-error { display:flex; flex-direction:column; align-items:center; gap:6px; color:var(--accent-red); font-size:12px; }
+
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

@@ -241,6 +241,11 @@ model BlacklistedPlate {
   @@map("blacklisted_plates")
 }
 
+enum FreePlateOwnerType {
+  KURUM
+  SAHIS
+}
+
 model FreePlate {
   id              String         @id @default(uuid())
   plateNumber     String
@@ -254,12 +259,20 @@ model FreePlate {
   // Zorunlu (API seviyesinde): her izinli plaka bir şubeye aittir. Eski global (null) kayıtlar ADMIN tarafından şubeye atanmalı.
   branchId        String?
   branch          Branch?        @relation(fields: [branchId], references: [id])
+  // KURUM: Protokol şubesinde servisten (MİBOS) seçilerek eklenir; SAHIS: elle eklenir.
+  ownerType       FreePlateOwnerType @default(SAHIS)
+  department      String?        // Daire başkanlığı / müdürlük (servis değerlerinden)
+  firm            String?        // Firma (servis değerlerinden)
+  vehicleInfo     String?        // Araç bilgisi: marka · cins · renk · model yılı
+  vehicleKind     Int?           // Servis tasittip: 0 Kurum, 1 Kiralık, 2 Şirket aracı
+  externalId      String?        // Servis kaydı numarası
   isActive        Boolean        @default(true)
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
   @@index([plateNumber])
   @@index([isActive])
+  @@index([ownerType])
   @@index([institutionId])
   @@index([companyId])
   @@map("free_plates")
