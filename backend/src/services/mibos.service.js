@@ -18,6 +18,19 @@ const TASIT_TIP = { 0: 'Kurum Aracı', 1: 'Kiralık Araç', 2: 'Şirket Aracı' 
 let tokenCache = { value: null, expiresAt: 0 };
 let listCache = { items: null, fetchedAt: 0 };
 
+// Motorlu taşıt olmayanlar (römork/dorse, golf aracı vb.): servis listesinde gösterilmez.
+// Varsayılanı değiştirmek için .env: MIBOS_EXCLUDE_TYPES=RÖMORK,YARI RÖMORK,TREYLER,GOLF ARACI  (boş = hiçbirini çıkarma)
+const DEFAULT_EXCLUDED_TYPES = ['RÖMORK', 'YARI RÖMORK', 'TREYLER', 'GOLF ARACI'];
+const trUpper = (s) => String(s || '').toLocaleUpperCase('tr').replace(/\s+/g, ' ').trim();
+const excludedTypes = () => {
+  const raw = process.env.MIBOS_EXCLUDE_TYPES;
+  const list = raw === undefined ? DEFAULT_EXCLUDED_TYPES : raw.split(',');
+  return new Set(list.map(trUpper).filter(Boolean));
+};
+// Türk plakası: il kodu (01-81) + 1-3 harf + 2-4 rakam. "CASELLİ ... RÖMORK-1", "16-00-15-0425" gibi plaka olmayanları eler.
+const PLATE_RE = /^(0[1-9]|[1-7][0-9]|8[01])[A-Z]{1,3}\d{2,4}$/;
+const isVehicle = (v) => PLATE_RE.test(v.plateNumber) && !excludedTypes().has(trUpper(v.type));
+
 const normalizePlate = (p) => String(p || '').toUpperCase().replace(/\s/g, '').trim();
 const clean = (s) => (s == null ? '' : String(s).trim());
 
@@ -93,8 +106,8 @@ function mapRow(r) {
   };
 }
 
-/** Tüm araçlar (önbellekli). force=true önbelleği atlar. */
-async function getVehicles({ force = false } = {}) {
+/** Servisteki tüm kayıtlar, süzülmemiş (önbellekli). force=true önbelleği atlar. */
+async function getAllRecords({ force = false } = {}) {
   if (!force && listCache.items && Date.now() - listCache.fetchedAt < LIST_TTL_MS) return listCache.items;
   try {
     const rows = await requestList();
@@ -115,9 +128,14 @@ async function getVehicles({ force = false } = {}) {
   }
 }
 
-/** Elle ekleme formundaki seçim listeleri: servisteki farklı firma ve daire başkanlığı/müdürlük adları. */
+/** Eklenebilir taşıtlar: plaka biçimine uyan ve römork/golf aracı gibi taşıt olmayan cinsler hariç. */
+async function getVehicles(opts = {}) {
+  return (await getAllRecords(opts)).filter(isVehicle);
+}
+
+/** Elle ekleme formundaki seçim listeleri: servisteki farklı firma ve daire başkanlığı/müdürlük adları (tüm kayıtlardan). */
 async function getOptions() {
-  const items = await getVehicles();
+  const items = await getAllRecords();
   const uniq = (key) => [...new Set(items.map((v) => v[key]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'tr'));
   return { firms: uniq('firm'), departments: uniq('department') };
 }

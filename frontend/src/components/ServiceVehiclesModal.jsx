@@ -27,6 +27,7 @@ export default function ServiceVehiclesModal({ branchName, onClose }) {
   const [search, setSearch] = useState('');
   const [kind, setKind] = useState('');
   const [department, setDepartment] = useState('');
+  const [type, setType] = useState('');
   const [selected, setSelected] = useState(() => new Set());
 
   const load = async (refresh = false) => {
@@ -44,11 +45,17 @@ export default function ServiceVehiclesModal({ branchName, onClose }) {
     [vehicles],
   );
 
+  const types = useMemo(
+    () => [...new Set(vehicles.map((v) => v.type).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'tr')),
+    [vehicles],
+  );
+
   const filtered = useMemo(() => {
     const q = trLower(search).replace(/\s/g, '');
     return vehicles.filter((v) => {
       if (kind !== '' && String(v.vehicleKind) !== kind) return false;
       if (department && v.department !== department) return false;
+      if (type && v.type !== type) return false;
       if (!q) return true;
       return v.plateNumber.toLowerCase().includes(q)
         || trLower(v.driver).replace(/\s/g, '').includes(q)
@@ -56,7 +63,7 @@ export default function ServiceVehiclesModal({ branchName, onClose }) {
         || trLower(v.firm).replace(/\s/g, '').includes(q)
         || trLower(v.brand).replace(/\s/g, '').includes(q);
     });
-  }, [vehicles, search, kind, department]);
+  }, [vehicles, search, kind, department, type]);
 
   const selectable = filtered;
   const allSelected = selectable.length > 0 && selectable.every((v) => selected.has(v.externalId));
@@ -105,6 +112,15 @@ export default function ServiceVehiclesModal({ branchName, onClose }) {
                 searchPlaceholder="Tür ara..."
               />
             </div>
+            <div style={{ flex: '0 1 200px', minWidth: 170 }}>
+              <SearchableSelect
+                value={type}
+                onChange={(v) => setType(v)}
+                options={[{ value: '', label: 'Tüm Cinsler' }, ...types.map((t) => ({ value: t, label: t }))]}
+                placeholder="Tüm Cinsler"
+                searchPlaceholder="Cins ara..."
+              />
+            </div>
             <div style={{ flex: '1 1 320px', minWidth: 240 }}>
               <SearchableSelect
                 value={department}
@@ -130,7 +146,7 @@ export default function ServiceVehiclesModal({ branchName, onClose }) {
                 <thead style={{ position: 'sticky', top: 0, background: 'var(--bg-card, #1e1e1e)' }}>
                   <tr>
                     <th style={{ width: 36 }}><input type="checkbox" checked={allSelected} onChange={toggleAll} title="Görünenlerin tümünü seç" /></th>
-                    <th>Plaka</th><th>Sürücü</th><th>Araç Türü</th><th>Daire Başkanlığı / Müdürlük</th><th>Firma</th><th>Araç</th>
+                    <th>Plaka</th><th>Sürücü</th><th>Araç Türü</th><th>Daire Başkanlığı / Müdürlük</th><th>Firma</th><th>Araç (marka · cins)</th>
                   </tr>
                 </thead>
                 <tbody>
