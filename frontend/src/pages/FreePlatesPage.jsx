@@ -294,10 +294,10 @@ export default function FreePlatesPage() {
                   <div className="form-group">
                     <div className="ios-radio-list" role="radiogroup" aria-label="Kişi grubu">
                       {PERSON_CATEGORIES.map((c) => (
-                        <label key={c} className={`ios-radio-row ${form.firm === c ? 'active' : ''}`}>
+                        <div key={c} className={`ios-radio-row ${form.firm === c ? 'active' : ''}`} onClick={() => setForm({ ...form, firm: c })}>
                           <span>{c}</span>
-                          <input type="radio" name="personCategory" className="ios-radio" checked={form.firm === c} onChange={() => setForm({ ...form, firm: c })} />
-                        </label>
+                          <input type="radio" name="personCategory" className="ios-radio" checked={form.firm === c} onChange={() => setForm({ ...form, firm: c })} onClick={(e) => e.stopPropagation()} />
+                        </div>
                       ))}
                     </div>
                   </div>
