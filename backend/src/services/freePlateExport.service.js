@@ -62,6 +62,8 @@ async function buildExcel(plates, meta = {}) {
     { header: 'Tür', key: 'owner', width: 10 },
     { header: 'Araç Türü', key: 'kind', width: 14 },
     { header: 'Araç', key: 'vehicle', width: 40 },
+    { header: 'Referans', key: 'reference', width: 28 },
+    { header: 'Açıklama', key: 'description', width: 34 },
     { header: 'Şube', key: 'branch', width: 20 },
     { header: 'Durum', key: 'status', width: 10 },
   ];
@@ -84,7 +86,7 @@ async function buildExcel(plates, meta = {}) {
       firm: g.firm === NO_FIRM ? '' : g.firm,
       department: d.department === NO_DEPT ? '' : d.department,
       plate: p.plateNumber, driver: p.name || '', owner: ownerLabel(p.ownerType), kind: kindLabel(p.vehicleKind),
-      vehicle: p.vehicleInfo || '', branch: p.branch?.name || '', status: statusLabel(p.isActive),
+      vehicle: p.vehicleInfo || '', reference: p.reference || '', description: p.description || '', branch: p.branch?.name || '', status: statusLabel(p.isActive),
     });
   }
   ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: 4, column: cols.length } };
@@ -131,13 +133,15 @@ function buildPdf(plates, meta = {}) {
     const W = doc.page.width - 60; // 782
     const BOTTOM = doc.page.height - 42;
     const cols = [
-      { key: 'plate', label: 'Plaka', w: 88 },
-      { key: 'driver', label: 'Sürücü', w: 155 },
-      { key: 'owner', label: 'Tür', w: 50 },
-      { key: 'kind', label: 'Araç Türü', w: 82 },
-      { key: 'vehicle', label: 'Araç', w: 225 },
-      { key: 'branch', label: 'Şube', w: 98 },
-      { key: 'status', label: 'Durum', w: 84 },
+      { key: 'plate', label: 'Plaka', w: 70 },
+      { key: 'driver', label: 'Sürücü', w: 110 },
+      { key: 'owner', label: 'Tür', w: 42 },
+      { key: 'kind', label: 'Araç Türü', w: 70 },
+      { key: 'vehicle', label: 'Araç', w: 140 },
+      { key: 'reference', label: 'Referans', w: 110 },
+      { key: 'description', label: 'Açıklama', w: 110 },
+      { key: 'branch', label: 'Şube', w: 70 },
+      { key: 'status', label: 'Durum', w: 60 },
     ];
 
     // Logo: kare görselin çevresindeki boşluğu kırparak yerleştirir
@@ -193,7 +197,7 @@ function buildPdf(plates, meta = {}) {
         d.rows.forEach((p, i) => {
           const vals = {
             plate: p.plateNumber, driver: p.name || '-', owner: ownerLabel(p.ownerType), kind: kindLabel(p.vehicleKind) || '-',
-            vehicle: p.vehicleInfo || '-', branch: p.branch?.name || '-', status: statusLabel(p.isActive),
+            vehicle: p.vehicleInfo || '-', reference: p.reference || '-', description: p.description || '-', branch: p.branch?.name || '-', status: statusLabel(p.isActive),
           };
           doc.font('R').fontSize(8);
           const h = Math.max(...cols.map((c) => doc.heightOfString(vals[c.key], { width: c.w - 10 }))) + 8;

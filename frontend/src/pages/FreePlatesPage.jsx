@@ -123,6 +123,7 @@ export default function FreePlatesPage() {
     { key: 'vehicleKind', label: 'Araç Türü', render: (v) => kindLabel(v) || '-', style: { fontSize: 12 } },
     { key: 'firm', label: 'Firma', render: (v) => v || '-', style: { color: 'var(--text-secondary)', fontSize: 12 } },
     { key: 'reference', label: 'Referans', render: (v) => v || '-', style: { color: 'var(--text-secondary)', fontSize: 12 } },
+    { key: 'description', label: 'Açıklama', render: (v) => v || '-', style: { color: 'var(--text-secondary)', fontSize: 12 } },
     { key: 'department', label: 'Daire Başkanlığı / Müdürlük', render: (v) => v || '-', style: { color: 'var(--text-secondary)', fontSize: 12 } },
     { key: 'vehicleInfo', label: 'Araç', render: (v) => v || '-', style: { color: 'var(--text-secondary)', fontSize: 12 } },
     { key: 'branchName', label: 'Şube', render: (_, row) => row.branch?.name || <span style={{ color: 'var(--accent-red)', fontWeight: 600 }} title="Eski sistemden kalan şubesiz kayıt — düzenleyip bir şubeye atayın">Şube atanmamış</span> },
