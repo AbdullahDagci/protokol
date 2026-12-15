@@ -71,13 +71,9 @@ export default function FreePlatesPage() {
   const handleSave = async () => {
     try {
       if (!form.branchId) return notify.error('Şube seçimi zorunlu');
-      if (form.ownerType !== 'KURUM') {
-        if (!PERSON_CATEGORIES.includes(form.personGroup)) return notify.error('Grup seçimi zorunlu');
-        if (!form.reference.trim()) return notify.error('Referans zorunlu');
-      }
-      const payload = form.ownerType === 'KURUM'
-        ? { ...form, vehicleKind: form.vehicleKind === '' ? null : Number(form.vehicleKind) }
-        : { ...form, reference: form.reference.trim(), firm: '', department: '', vehicleKind: null };
+      if (!PERSON_CATEGORIES.includes(form.personGroup)) return notify.error('Grup seçimi zorunlu');
+      if (!form.reference.trim()) return notify.error('Referans zorunlu');
+      const payload = { ...form, reference: form.reference.trim(), firm: '', department: '', vehicleKind: null, ownerType: 'SAHIS' };
       if (editingId) { await api.updateFreePlate(editingId, payload); notify.success('İzinli plaka güncellendi'); }
       else { await api.createFreePlate(payload); notify.success('İzinli plaka eklendi'); }
       setShowModal(false); setForm(emptyForm()); setEditingId(null); await loadData();
@@ -133,7 +129,9 @@ export default function FreePlatesPage() {
     )},
     { key: '_actions', label: 'İşlem', render: (_, row) => (
       <div style={{ display: 'flex', gap: 6 }}>
-        <button className="btn btn-sm btn-outline" onClick={() => openEdit(row)} title="Düzenle"><Edit2 size={12} /></button>
+        {row.ownerType === 'KURUM'
+          ? <button className="btn btn-sm btn-outline" disabled style={{ opacity: 0.35, cursor: 'not-allowed' }} title="Kurum araçları servisten gelir, düzenlenemez"><Edit2 size={12} /></button>
+          : <button className="btn btn-sm btn-outline" onClick={() => openEdit(row)} title="Düzenle"><Edit2 size={12} /></button>}
         <button className="btn btn-sm btn-danger" onClick={() => handleDelete(row.id)} title="Sil"><Trash2 size={12} /></button>
       </div>
     )},
@@ -259,76 +257,20 @@ export default function FreePlatesPage() {
                   <input className="form-input" placeholder="Sürücü adı soyadı" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
                 </div>
               </div>
-              {form.ownerType === 'KURUM' ? (
-              <div className="form-row">
-                <div className="form-group">
-                  <label>Firma</label>
-                  {svcOptions.firms.length > 0 ? (
-                    <SearchableSelect
-                      value={form.firm}
-                      onChange={(v) => setForm({ ...form, firm: v })}
-                      options={[{ value: '', label: 'Seçin (Opsiyonel)' }, ...(form.firm && !svcOptions.firms.includes(form.firm) ? [form.firm] : []).concat(svcOptions.firms).map((x) => (typeof x === 'string' ? { value: x, label: x } : x))]}
-                      placeholder="Firma seçin"
-                      searchPlaceholder="Firma ara..."
-                    />
-                  ) : (
-                    <input className="form-input" placeholder="Firma" value={form.firm} onChange={(e) => setForm({ ...form, firm: e.target.value })} />
-                  )}
-                </div>
-                <div className="form-group">
-                  <label>Daire Başkanlığı / Müdürlük</label>
-                  {svcOptions.departments.length > 0 ? (
-                    <SearchableSelect
-                      value={form.department}
-                      onChange={(v) => setForm({ ...form, department: v })}
-                      options={[{ value: '', label: 'Seçin (Opsiyonel)' }, ...(form.department && !svcOptions.departments.includes(form.department) ? [form.department] : []).concat(svcOptions.departments).map((x) => ({ value: x, label: x }))]}
-                      placeholder="Daire başkanlığı / müdürlük seçin"
-                      searchPlaceholder="Birim ara..."
-                    />
-                  ) : (
-                    <input className="form-input" placeholder="Daire Başkanlığı / Müdürlük" value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })} />
-                  )}
-                </div>
-              </div>
-              ) : (
-                <>
-                  <div className="form-group">
-                    <div className="ios-radio-list" role="radiogroup" aria-label="Kişi grubu">
-                      {PERSON_CATEGORIES.map((c) => (
-                        <div key={c} className={`ios-radio-row ${form.personGroup === c ? 'active' : ''}`} onClick={() => setForm({ ...form, personGroup: c })}>
-                          <span>{c}</span>
-                          <input type="radio" name="personCategory" className="ios-radio" checked={form.personGroup === c} onChange={() => setForm({ ...form, personGroup: c })} onClick={(e) => e.stopPropagation()} />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="form-group">
-                    <label>Referans <span style={{ color: 'var(--accent-red)' }}>*</span></label>
-                    <input className="form-input" placeholder="Kaydı kimin referansıyla yapıyorsunuz?" value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} />
-                  </div>
-                </>
-              )}
-              {editingId && (
-                <div className="form-group">
-                  <label>Kayıt Türü</label>
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <button type="button" className={`btn ${form.ownerType === 'KURUM' ? 'btn-primary' : 'btn-outline'}`} style={{ flex: 1 }} onClick={() => setForm({ ...form, ownerType: 'KURUM' })}>Kurum</button>
-                    <button type="button" className={`btn ${form.ownerType === 'SAHIS' ? 'btn-primary' : 'btn-outline'}`} style={{ flex: 1 }} onClick={() => setForm({ ...form, ownerType: 'SAHIS' })}>Şahıs</button>
-                  </div>
-                </div>
-              )}
-              {form.ownerType === 'KURUM' && (
               <div className="form-group">
-                <label>Araç Türü</label>
-                <SearchableSelect
-                  value={form.vehicleKind}
-                  onChange={(v) => setForm({ ...form, vehicleKind: v })}
-                  options={[{ value: '', label: 'Seçin (Opsiyonel)' }, ...VEHICLE_KINDS]}
-                  placeholder="Araç türü seçin"
-                  searchPlaceholder="Tür ara..."
-                />
+                <div className="ios-radio-list" role="radiogroup" aria-label="Kişi grubu">
+                  {PERSON_CATEGORIES.map((c) => (
+                    <div key={c} className={`ios-radio-row ${form.personGroup === c ? 'active' : ''}`} onClick={() => setForm({ ...form, personGroup: c })}>
+                      <span>{c}</span>
+                      <input type="radio" name="personCategory" className="ios-radio" checked={form.personGroup === c} onChange={() => setForm({ ...form, personGroup: c })} onClick={(e) => e.stopPropagation()} />
+                    </div>
+                  ))}
+                </div>
               </div>
-              )}
+              <div className="form-group">
+                <label>Referans <span style={{ color: 'var(--accent-red)' }}>*</span></label>
+                <input className="form-input" placeholder="Kaydı kimin referansıyla yapıyorsunuz?" value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} />
+              </div>
               <div className="form-group">
                 <label>Araç Bilgisi <span style={{ color: 'var(--text-muted)', fontSize: 11, fontWeight: 400 }}>(marka, cins, renk, model yılı — opsiyonel)</span></label>
                 <input className="form-input" placeholder="Örn. FORD · PİCK-UP · BEYAZ · 2022" value={form.vehicleInfo} onChange={(e) => setForm({ ...form, vehicleInfo: e.target.value })} />

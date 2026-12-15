@@ -306,6 +306,8 @@ router.put('/:id', authenticate, authorize('ADMIN', 'MANAGER'), async (req, res,
   try {
     const before = await prisma.freePlate.findUnique({ where: { id: req.params.id }, include: PLATE_INCLUDE });
     if (!before) return res.status(404).json({ error: 'İzinli plaka bulunamadı' });
+    // Kurum kayıtları servisten (MİBOS) gelir ve oradan güncellenir; elle düzenlenemez. Yalnız Şahıs kayıtları düzenlenir.
+    if (before.ownerType === 'KURUM') return res.status(403).json({ error: 'Kurum araçları servisten gelir, düzenlenemez' });
 
     // Şubesiz (eski global) kaydı yalnız ADMIN düzenleyebilir; diğerleri yalnız kendi şubesindekini.
     if (before.branchId) assertBranchAccess(req, before.branchId);
@@ -313,10 +315,7 @@ router.put('/:id', authenticate, authorize('ADMIN', 'MANAGER'), async (req, res,
 
     const { plateNumber, name, description, branchId, institutionId, companyId, isActive, firm, department, vehicleInfo, vehicleKind, ownerType, reference, personGroup } = req.body;
     const data = {};
-    if (ownerType !== undefined) {
-      if (!['KURUM', 'SAHIS'].includes(ownerType)) return res.status(400).json({ error: 'Geçersiz kayıt türü' });
-      data.ownerType = ownerType;
-    }
+    // Kayıt türü (Kurum/Şahıs) elle değiştirilemez: Kurum yalnız servisten gelir.
     if (reference !== undefined) data.reference = String(reference || '').trim() || null;
     if (plateNumber !== undefined) data.plateNumber = normalizePlate(plateNumber);
     if (name !== undefined) data.name = name;
