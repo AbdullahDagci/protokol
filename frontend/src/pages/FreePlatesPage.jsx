@@ -7,7 +7,7 @@ import { formatPlate } from '../utils/formatPlate';
 import SearchableSelect from '../components/SearchableSelect';
 import ServiceVehiclesModal from '../components/ServiceVehiclesModal';
 
-const PERSON_CATEGORIES = ['Meclis Üyesi', 'EBB Kurum Personeli', 'Dış Kurum Personeli']; // Şahıs kaydı: Firma seçenekleri
+const PERSON_CATEGORIES = ['Meclis Üyesi', 'EBB Kurum Personeli', 'Dış Kurum Personeli']; // Şahıs kaydı: Grup seçenekleri
 const VEHICLE_KINDS = [
   { value: '0', label: 'Kurum Aracı' },
   { value: '1', label: 'Kiralık Araç' },
@@ -34,7 +34,7 @@ export default function FreePlatesPage() {
   const [exporting, setExporting] = useState(''); // '' | 'xlsx' | 'pdf'
   const notify = useNotification();
   // Her izinli plaka bir şubeye aittir (şube seçimi zorunlu; kullanıcı yalnız atanmış şubelerini görür).
-  const emptyForm = (br = branches) => ({ plateNumber: '', name: '', description: '', branchId: br.length === 1 ? br[0].id : '', firm: '', department: '', vehicleInfo: '', vehicleKind: '', ownerType: 'SAHIS', reference: '', isActive: true });
+  const emptyForm = (br = branches) => ({ plateNumber: '', name: '', description: '', branchId: br.length === 1 ? br[0].id : '', firm: '', department: '', vehicleInfo: '', vehicleKind: '', ownerType: 'SAHIS', reference: '', personGroup: '', isActive: true });
   const [form, setForm] = useState(emptyForm([]));
 
   useEffect(() => { loadData(); }, []);
@@ -66,18 +66,18 @@ export default function FreePlatesPage() {
   });
 
   const openCreate = () => { setEditingId(null); setForm(emptyForm()); setShowModal(true); };
-  const openEdit = (fp) => { setEditingId(fp.id); setForm({ plateNumber: fp.plateNumber, name: fp.name, description: fp.description || '', branchId: fp.branchId || '', firm: fp.firm || '', department: fp.department || '', vehicleInfo: fp.vehicleInfo || '', vehicleKind: fp.vehicleKind === null || fp.vehicleKind === undefined ? '' : String(fp.vehicleKind), ownerType: fp.ownerType || 'SAHIS', reference: fp.reference || '', isActive: fp.isActive }); setShowModal(true); };
+  const openEdit = (fp) => { setEditingId(fp.id); setForm({ plateNumber: fp.plateNumber, name: fp.name, description: fp.description || '', branchId: fp.branchId || '', firm: fp.firm || '', department: fp.department || '', vehicleInfo: fp.vehicleInfo || '', vehicleKind: fp.vehicleKind === null || fp.vehicleKind === undefined ? '' : String(fp.vehicleKind), ownerType: fp.ownerType || 'SAHIS', reference: fp.reference || '', personGroup: fp.personGroup || '', isActive: fp.isActive }); setShowModal(true); };
 
   const handleSave = async () => {
     try {
       if (!form.branchId) return notify.error('Şube seçimi zorunlu');
       if (form.ownerType !== 'KURUM') {
-        if (!PERSON_CATEGORIES.includes(form.firm)) return notify.error('Firma seçimi zorunlu');
+        if (!PERSON_CATEGORIES.includes(form.personGroup)) return notify.error('Grup seçimi zorunlu');
         if (!form.reference.trim()) return notify.error('Referans zorunlu');
       }
       const payload = form.ownerType === 'KURUM'
         ? { ...form, vehicleKind: form.vehicleKind === '' ? null : Number(form.vehicleKind) }
-        : { ...form, reference: form.reference.trim(), department: '', vehicleKind: null };
+        : { ...form, reference: form.reference.trim(), firm: '', department: '', vehicleKind: null };
       if (editingId) { await api.updateFreePlate(editingId, payload); notify.success('İzinli plaka güncellendi'); }
       else { await api.createFreePlate(payload); notify.success('İzinli plaka eklendi'); }
       setShowModal(false); setForm(emptyForm()); setEditingId(null); await loadData();
@@ -122,6 +122,7 @@ export default function FreePlatesPage() {
     )},
     { key: 'vehicleKind', label: 'Araç Türü', render: (v) => kindLabel(v) || '-', style: { fontSize: 12 } },
     { key: 'firm', label: 'Firma', render: (v) => v || '-', style: { color: 'var(--text-secondary)', fontSize: 12 } },
+    { key: 'personGroup', label: 'Grup', render: (v) => v || '-', style: { color: 'var(--text-secondary)', fontSize: 12 } },
     { key: 'reference', label: 'Referans', render: (v) => v || '-', style: { color: 'var(--text-secondary)', fontSize: 12 } },
     { key: 'description', label: 'Açıklama', render: (v) => v || '-', style: { color: 'var(--text-secondary)', fontSize: 12 } },
     { key: 'department', label: 'Daire Başkanlığı / Müdürlük', render: (v) => v || '-', style: { color: 'var(--text-secondary)', fontSize: 12 } },
@@ -294,9 +295,9 @@ export default function FreePlatesPage() {
                   <div className="form-group">
                     <div className="ios-radio-list" role="radiogroup" aria-label="Kişi grubu">
                       {PERSON_CATEGORIES.map((c) => (
-                        <div key={c} className={`ios-radio-row ${form.firm === c ? 'active' : ''}`} onClick={() => setForm({ ...form, firm: c })}>
+                        <div key={c} className={`ios-radio-row ${form.personGroup === c ? 'active' : ''}`} onClick={() => setForm({ ...form, personGroup: c })}>
                           <span>{c}</span>
-                          <input type="radio" name="personCategory" className="ios-radio" checked={form.firm === c} onChange={() => setForm({ ...form, firm: c })} onClick={(e) => e.stopPropagation()} />
+                          <input type="radio" name="personCategory" className="ios-radio" checked={form.personGroup === c} onChange={() => setForm({ ...form, personGroup: c })} onClick={(e) => e.stopPropagation()} />
                         </div>
                       ))}
                     </div>

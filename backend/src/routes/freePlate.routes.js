@@ -26,7 +26,7 @@ const parseKind = (v) => {
   return [0, 1, 2].includes(n) ? n : undefined;
 };
 
-/** Şahıs kayıtlarında Firma alanı bu üç seçenekten biridir. */
+/** Şahıs kayıtlarında Grup alanı bu üç seçenekten biridir. */
 const PERSON_CATEGORIES = ['Meclis Üyesi', 'EBB Kurum Personeli', 'Dış Kurum Personeli'];
 
 const normalizePlate = (p) => String(p || '').toUpperCase().replace(/\s/g, '').trim();
@@ -254,9 +254,9 @@ router.get('/export', authenticate, enforceBranch, async (req, res, next) => {
 // Yeni izinli plaka ekle
 router.post('/', authenticate, authorize('ADMIN', 'MANAGER'), async (req, res, next) => {
   try {
-    const { plateNumber, name, description, branchId, institutionId, companyId, firm, vehicleInfo, reference } = req.body;
+    const { plateNumber, name, description, branchId, institutionId, companyId, personGroup, vehicleInfo, reference } = req.body;
     // Elle (Şahıs) ekleme: Firma üç seçenekten biri, Referans zorunlu; birim ve araç türü yok.
-    if (!PERSON_CATEGORIES.includes(firm)) return res.status(400).json({ error: 'Firma seçimi zorunlu (Meclis Üyesi, EBB Kurum Personeli, Dış Kurum Personeli)' });
+    if (!PERSON_CATEGORIES.includes(personGroup)) return res.status(400).json({ error: 'Grup seçimi zorunlu (Meclis Üyesi, EBB Kurum Personeli, Dış Kurum Personeli)' });
     if (!String(reference || '').trim()) return res.status(400).json({ error: 'Referans zorunlu' });
     const kind = null;
     if (kind === undefined) return res.status(400).json({ error: 'Geçersiz araç türü' });
@@ -282,7 +282,7 @@ router.post('/', authenticate, authorize('ADMIN', 'MANAGER'), async (req, res, n
         plateNumber: normalized,
         name,
         description: description || null,
-        firm,
+        personGroup,
         reference: String(reference).trim(),
         department: null,
         vehicleInfo: vehicleInfo || null,
@@ -311,7 +311,7 @@ router.put('/:id', authenticate, authorize('ADMIN', 'MANAGER'), async (req, res,
     if (before.branchId) assertBranchAccess(req, before.branchId);
     else if (req.user.role !== 'ADMIN') return res.status(403).json({ error: 'Bu kayda erişim yetkiniz yok' });
 
-    const { plateNumber, name, description, branchId, institutionId, companyId, isActive, firm, department, vehicleInfo, vehicleKind, ownerType, reference } = req.body;
+    const { plateNumber, name, description, branchId, institutionId, companyId, isActive, firm, department, vehicleInfo, vehicleKind, ownerType, reference, personGroup } = req.body;
     const data = {};
     if (ownerType !== undefined) {
       if (!['KURUM', 'SAHIS'].includes(ownerType)) return res.status(400).json({ error: 'Geçersiz kayıt türü' });
@@ -322,6 +322,7 @@ router.put('/:id', authenticate, authorize('ADMIN', 'MANAGER'), async (req, res,
     if (name !== undefined) data.name = name;
     if (description !== undefined) data.description = description || null;
     if (firm !== undefined) data.firm = firm || null;
+    if (personGroup !== undefined) data.personGroup = personGroup || null;
     if (department !== undefined) data.department = department || null;
     if (vehicleInfo !== undefined) data.vehicleInfo = vehicleInfo || null;
     if (vehicleKind !== undefined) {
@@ -333,14 +334,17 @@ router.put('/:id', authenticate, authorize('ADMIN', 'MANAGER'), async (req, res,
     if (companyId !== undefined) data.companyId = companyId || null;
     if (isActive !== undefined) data.isActive = !!isActive;
 
-    // Şahıs kaydı: Firma üç seçenekten biri, Referans dolu olmalı; birim ve araç türü tutulmaz.
+    // Şahıs kaydı: Grup üç seçenekten biri, Referans dolu olmalı; birim ve araç türü tutulmaz.
     if ((data.ownerType || before.ownerType) === 'SAHIS') {
-      const nextFirm = data.firm !== undefined ? data.firm : before.firm;
+      const nextGroup = data.personGroup !== undefined ? data.personGroup : before.personGroup;
       const nextRef = data.reference !== undefined ? data.reference : before.reference;
-      if (!PERSON_CATEGORIES.includes(nextFirm)) return res.status(400).json({ error: 'Firma seçimi zorunlu (Meclis Üyesi, EBB Kurum Personeli, Dış Kurum Personeli)' });
+      if (!PERSON_CATEGORIES.includes(nextGroup)) return res.status(400).json({ error: 'Grup seçimi zorunlu (Meclis Üyesi, EBB Kurum Personeli, Dış Kurum Personeli)' });
       if (!nextRef) return res.status(400).json({ error: 'Referans zorunlu' });
+      data.firm = null;
       data.department = null;
       data.vehicleKind = null;
+    } else {
+      data.personGroup = null; // Kurum kaydında grup tutulmaz
     }
 
     // Şube: boş bırakılamaz; yeni şubeye de erişim olmalı.

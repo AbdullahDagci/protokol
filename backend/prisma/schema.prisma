@@ -252,6 +252,7 @@ model FreePlate {
   name            String
   reason          String?
   description     String?        // Serbest açıklama (ör. firma adı, kurum, grup)
+  personGroup     String?        // Şahıs kaydının grubu: Meclis Üyesi / EBB Kurum Personeli / Dış Kurum Personeli
   reference       String?        // Referans (Şahıs kayıtlarında zorunlu: kaydı kim istedi / kimin referansıyla)
   institutionId   String?
   institution     Institution?   @relation(fields: [institutionId], references: [id])

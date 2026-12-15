@@ -26,7 +26,7 @@ const fmtDate = (d = new Date()) => d.toLocaleString('tr-TR', { dateStyle: 'shor
 function groupRows(plates) {
   const firms = new Map();
   for (const p of plates) {
-    const f = p.firm || NO_FIRM;
+    const f = p.firm || p.personGroup || NO_FIRM; // Şahıs kaydı: firma yok, grup başlığı altında
     const d = p.department || NO_DEPT;
     if (!firms.has(f)) firms.set(f, new Map());
     const depts = firms.get(f);
@@ -56,6 +56,7 @@ async function buildExcel(plates, meta = {}) {
   const ws = wb.addWorksheet('İzinli Plakalar', { views: [{ state: 'frozen', ySplit: 4 }] });
   const cols = [
     { header: 'Firma', key: 'firm', width: 30 },
+    { header: 'Grup', key: 'group', width: 22 },
     { header: 'Daire Başkanlığı / Müdürlük', key: 'department', width: 38 },
     { header: 'Plaka', key: 'plate', width: 14 },
     { header: 'Sürücü', key: 'driver', width: 26 },
@@ -83,7 +84,7 @@ async function buildExcel(plates, meta = {}) {
 
   for (const g of groups) for (const d of g.departments) for (const p of d.rows) {
     ws.addRow({
-      firm: g.firm === NO_FIRM ? '' : g.firm,
+      firm: p.firm || '', group: p.personGroup || '',
       department: d.department === NO_DEPT ? '' : d.department,
       plate: p.plateNumber, driver: p.name || '', owner: ownerLabel(p.ownerType), kind: kindLabel(p.vehicleKind),
       vehicle: p.vehicleInfo || '', reference: p.reference || '', description: p.description || '', branch: p.branch?.name || '', status: statusLabel(p.isActive),

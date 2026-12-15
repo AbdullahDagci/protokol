@@ -107,7 +107,7 @@ async function syncFromService(actor = {}) {
       const rec = byPlate.get(String(row.plateNumber || '').toUpperCase().replace(/\s/g, ''));
       if (!rec || taken.has(rec.externalId)) continue;
       taken.add(rec.externalId);
-      const data = { ownerType: 'KURUM', externalId: rec.externalId };
+      const data = { ownerType: 'KURUM', externalId: rec.externalId, personGroup: null };
       if (rec.driver) data.name = rec.driver;
       if (rec.firm) data.firm = rec.firm;
       if (rec.department) data.department = rec.department;
