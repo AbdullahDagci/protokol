@@ -17,6 +17,7 @@ const FIELDS = [
   ['department', 'Daire Başkanlığı / Müdürlük', (r) => r.department],
   ['vehicleKind', 'Araç Türü', (r) => (r.vehicleKind === null || r.vehicleKind === undefined ? '' : KIND[r.vehicleKind])],
   ['vehicleInfo', 'Araç Bilgisi', (r) => r.vehicleInfo],
+  ['reference', 'Referans', (r) => r.reference],
   ['description', 'Açıklama', (r) => r.description],
   ['branch', 'Şube', (r) => r.branch?.name],
   ['isActive', 'Durum', (r) => (r.isActive ? 'Aktif' : 'Pasif')],
