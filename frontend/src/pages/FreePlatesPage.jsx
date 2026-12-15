@@ -292,13 +292,11 @@ export default function FreePlatesPage() {
               ) : (
                 <>
                   <div className="form-group">
-                    <label>Firma <span style={{ color: 'var(--accent-red)' }}>*</span></label>
-                    <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', padding: '6px 0' }}>
+                    <div className="ios-seg" role="radiogroup" aria-label="Kişi grubu">
                       {PERSON_CATEGORIES.map((c) => (
-                        <label key={c} style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontWeight: 500 }}>
-                          <input type="radio" name="personCategory" checked={form.firm === c} onChange={() => setForm({ ...form, firm: c })} />
-                          {c}
-                        </label>
+                        <button key={c} type="button" role="radio" aria-checked={form.firm === c}
+                          className={`ios-seg-item ${form.firm === c ? 'active' : ''}`}
+                          onClick={() => setForm({ ...form, firm: c })}>{c}</button>
                       ))}
                     </div>
                   </div>

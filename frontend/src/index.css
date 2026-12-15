@@ -585,3 +585,9 @@ tfoot td { padding:12px 14px; font-size:13px; font-weight:700; white-space:nowra
 
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* iPhone tarzı segment (radio) seçici */
+.ios-seg { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--bg-input); border: 1px solid var(--border); }
+.ios-seg-item { flex: 1; padding: 9px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text-secondary); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; transition: background .2s, color .2s, box-shadow .2s; white-space: nowrap; }
+.ios-seg-item:hover:not(.active) { color: var(--text-primary); }
+.ios-seg-item.active { background: var(--accent-blue); color: #fff; font-weight: 600; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
