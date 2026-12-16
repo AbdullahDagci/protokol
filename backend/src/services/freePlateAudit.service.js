@@ -71,9 +71,15 @@ module.exports = {
     });
   },
 
+  syncDeactivated: (actor, before, after) => writeSync(actor, {
+    action: 'SYNC', message: `Servis eşitlemesi: ${after.plateNumber} servisten kalktığı için pasife alındı`,
+    details: { kaynak: 'MİBOS servis eşitlemesi', plaka: after.plateNumber, degisiklikler: { Durum: { eski: 'Aktif', yeni: 'Pasif' } }, sebep: 'Araç serviste artık yok' },
+    branchId: after.branchId, entityId: after.id,
+  }),
+
   syncSummary: (actor, r, plates) => writeSync(actor, {
     action: 'SYNC',
-    message: `Servis eşitlemesi: ${r.updated} güncellendi, ${r.linked || 0} eski kayıt servisle eşleştirildi, ${r.missing} serviste yok, ${r.conflicts} plaka çakışması`,
+    message: `Servis eşitlemesi: ${r.updated} güncellendi, ${r.linked || 0} eski kayıt servisle eşleştirildi, ${r.deactivated || 0} serviste olmadığı için pasife alındı${r.deactivationSkipped ? " (servis yanıtı şüpheli, pasife alma atlandı)" : ""}, ${r.conflicts} plaka çakışması`,
     details: { kaynak: 'MİBOS servis eşitlemesi', ...r, guncellenenPlakalar: plates.slice(0, 200) },
   }),
 

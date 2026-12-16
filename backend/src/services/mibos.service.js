@@ -16,7 +16,7 @@ const TIMEOUT_MS = 30000;
 const TASIT_TIP = { 0: 'Kurum Aracı', 1: 'Kiralık Araç', 2: 'Şirket Aracı' };
 
 let tokenCache = { value: null, expiresAt: 0 };
-let listCache = { items: null, fetchedAt: 0 };
+let listCache = { items: null, ids: null, fetchedAt: 0 };
 
 // Servis listesine yalnız binek/hafif araç cinsleri gelir; diğer tüm cinsler (kamyon, otobüs, minibüs, çekici, römork,
 // itfaiye, mikser, iş makinesi vb.) hiç gösterilmez ve eklenemez.
@@ -123,7 +123,8 @@ async function getAllRecords({ force = false } = {}) {
       seen.add(v.plateNumber);
       return true;
     });
-    listCache = { items, fetchedAt: Date.now() };
+    // Plaka tekrarında elenen kayıtlar dahil, servisin döndürdüğü tüm servis numaraları ("serviste var mı" kontrolü için)
+    listCache = { items, ids: new Set(rows.map((r) => String(r.numara))), fetchedAt: Date.now() };
     return items;
   } catch (err) {
     logger.warn(`MİBOS araç listesi hatası: ${err.message}`);
@@ -145,4 +146,7 @@ async function getOptions() {
   return { firms: uniq('firm'), departments: uniq('department') };
 }
 
-module.exports = { getAllRecords, getVehicles, getOptions, isConfigured, TASIT_TIP };
+/** Son çekilen listedeki tüm servis numaraları (süzülmemiş, tekrar dahil); liste hiç alınmadıysa null. */
+function getKnownIds() { return listCache.ids; }
+
+module.exports = { getKnownIds, getAllRecords, getVehicles, getOptions, isConfigured, TASIT_TIP };

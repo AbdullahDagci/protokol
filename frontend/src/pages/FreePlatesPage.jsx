@@ -89,8 +89,8 @@ export default function FreePlatesPage() {
     setSyncing(true);
     try {
       const r = await api.syncFreePlatesFromService();
-      const n = (r.updated || 0) + (r.linked || 0);
-      notify.success(n ? `${r.updated} kayıt güncellendi, ${r.linked || 0} eski kayıt servisle eşleştirildi (Kurum)` : 'Kayıtlar zaten güncel');
+      const n = (r.updated || 0) + (r.linked || 0) + (r.deactivated || 0);
+      notify.success(n ? `${r.updated} güncellendi, ${r.linked || 0} eski kayıt eşleştirildi, ${r.deactivated || 0} araç servisten kalktığı için pasife alındı` : 'Kayıtlar zaten güncel');
       if (n) await loadData();
     } catch (err) { notify.error(err.message); }
     finally { setSyncing(false); }

@@ -16,6 +16,9 @@ const audit = require('./freePlateAudit.service');
 const { HikvisionISAPI } = require('./hikvision.service');
 
 const MIN_RECORDS = 50; // servis bunun altında kayıt dönerse bozuk sayılır
+// Bir turda bu orandan/sayıdan fazla araç birden 'serviste yok' çıkarsa servis yanıtı hatalı sayılır, pasife alma yapılmaz.
+const MAX_DEACTIVATE_RATIO = 0.25;
+const MAX_DEACTIVATE_FLOOR = 10;
 
 /** Servisten ekleme yalnız Protokol şubesinde: PROTOKOL_BRANCH_ID, yoksa adında "protokol" geçen aktif şube. */
 async function getServiceBranch() {
@@ -25,6 +28,14 @@ async function getServiceBranch() {
     where: { isActive: true, name: { contains: 'protokol', mode: 'insensitive' } },
     select: { id: true, name: true },
   });
+}
+
+async function removeFromWhitelist(branchId, plate) {
+  const cameras = await prisma.camera.findMany({ where: { isActive: true, branchId } });
+  for (const camera of cameras) {
+    try { await new HikvisionISAPI(camera).removeFromWhitelist(plate); }
+    catch (err) { logger.warn(`Whitelist silme başarısız (${camera.ipAddress}): ${err.message}`); }
+  }
 }
 
 async function updateWhitelist(branchId, oldPlate, newPlate, name) {
@@ -37,7 +48,7 @@ async function updateWhitelist(branchId, oldPlate, newPlate, name) {
 }
 
 /**
- * Eşitleme. Dönüş: { updated, linked, unchanged, missing, conflicts, total } veya { skipped: 'neden' }
+ * Eşitleme. Dönüş: { updated, linked, deactivated, unchanged, missing, conflicts, total } veya { skipped: 'neden' }
  * @param {object} actor  { userId, ip } — cron'da boş
  */
 async function syncFromService(actor = {}) {
@@ -54,12 +65,19 @@ async function syncFromService(actor = {}) {
     include: { branch: { select: { id: true, name: true } } },
   });
 
+  const known = mibos.getKnownIds();
+  const toDeactivate = []; // serviste artık olmayan kayıtlar
   let updated = 0, unchanged = 0, missing = 0, conflicts = 0;
   const changes = []; // özet kaydı için
 
   for (const row of rows) {
     const rec = byId.get(row.externalId);
-    if (!rec) { missing++; continue; }
+    if (!rec) {
+      // Servis numarası servisin döndürdüğü hiçbir kayıtta yoksa araç servisten kalkmıştır.
+      // (Numara listede olup yalnız plaka tekrarı yüzünden elendiyse kaldırılmış sayılmaz.)
+      if (known && !known.has(row.externalId)) { missing++; toDeactivate.push(row); }
+      continue;
+    }
 
     const data = {};
     if (rec.plateNumber && rec.plateNumber !== row.plateNumber) data.plateNumber = rec.plateNumber;
@@ -121,8 +139,27 @@ async function syncFromService(actor = {}) {
     }
   }
 
-  const result = { updated, linked, unchanged, missing, conflicts, total: rows.length };
-  if (updated || linked || missing || conflicts) audit.syncSummary(actor, result, changes);
+  // Servisten kalkan araçlar pasife alınır (kayıt silinmez; geçmiş ve denetim izi korunur).
+  let deactivated = 0, deactivationSkipped = false;
+  if (toDeactivate.length) {
+    const limit = Math.max(MAX_DEACTIVATE_FLOOR, Math.ceil(rows.length * MAX_DEACTIVATE_RATIO));
+    if (toDeactivate.length > limit) {
+      deactivationSkipped = true;
+      logger.warn(`[MİBOS Eşitleme] ${toDeactivate.length} araç birden serviste yok göründü (sınır ${limit}); servis yanıtı şüpheli, pasife alma yapılmadı`);
+    } else {
+      for (const row of toDeactivate) {
+        const after = await prisma.freePlate.update({
+          where: { id: row.id }, data: { isActive: false }, include: { branch: { select: { id: true, name: true } } },
+        });
+        deactivated++;
+        audit.syncDeactivated(actor, row, after);
+        removeFromWhitelist(row.branchId, row.plateNumber).catch(() => {});
+      }
+    }
+  }
+
+  const result = { updated, linked, deactivated, deactivationSkipped, unchanged, missing, conflicts, total: rows.length };
+  if (updated || linked || deactivated || missing || conflicts) audit.syncSummary(actor, result, changes);
   logger.info(`[MİBOS Eşitleme] ${JSON.stringify(result)}`);
   return result;
 }
