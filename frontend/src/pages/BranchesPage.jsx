@@ -81,10 +81,6 @@ export default function BranchesPage() {
               <tr style={{ borderBottom: '1px solid var(--border)', fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
                 <th style={{ ...th, textAlign: 'left' }}>Şube Adı</th>
                 <th style={{ ...th, textAlign: 'left' }}>Adres</th>
-                <th style={{ ...th, textAlign: 'center' }}>Kapasite</th>
-                <th style={{ ...th, textAlign: 'center' }}>İçeride</th>
-                <th style={{ ...th, textAlign: 'center' }}>Boş</th>
-                <th style={{ ...th, textAlign: 'center' }}>Doluluk</th>
                 <th style={{ ...th, textAlign: 'center' }}>Kamera</th>
                 <th style={{ ...th, textAlign: 'right' }}>İşlem</th>
               </tr>
@@ -92,14 +88,12 @@ export default function BranchesPage() {
             <tbody>
               {branches.length === 0 ? (
                 <tr>
-                  <td colSpan={8} style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-muted)', fontSize: 13 }}>
+                  <td colSpan={4} style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-muted)', fontSize: 13 }}>
                     {isAdmin ? 'Henüz şube eklenmemiş' : 'Hesabınıza atanmış şube yok'}
                   </td>
                 </tr>
               ) : (
                 branches.map((b) => {
-                  const pct = b.occupancyRate || 0;
-                  const color = pct > 85 ? 'var(--accent-red)' : pct > 60 ? 'var(--accent-yellow)' : 'var(--accent-green)';
                   return (
                     <tr key={b.id} style={{ borderBottom: '1px solid var(--border)' }}>
                       <td style={{ padding: '12px 14px' }}>
@@ -109,17 +103,6 @@ export default function BranchesPage() {
                         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                           <MapPin size={12} style={{ flexShrink: 0, color: 'var(--text-muted)' }} />
                           {b.address || '-'}
-                        </div>
-                      </td>
-                      <td style={{ padding: '12px 14px', textAlign: 'center', ...mono, color: 'var(--accent-cyan)' }}>{b.capacity}</td>
-                      <td style={{ padding: '12px 14px', textAlign: 'center', ...mono, color: 'var(--accent-orange)' }}>{b.occupied}</td>
-                      <td style={{ padding: '12px 14px', textAlign: 'center', ...mono, color: 'var(--accent-green)' }}>{b.available}</td>
-                      <td style={{ padding: '12px 14px', textAlign: 'center' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center' }}>
-                          <div style={{ width: 60, height: 6, borderRadius: 3, background: 'var(--border)', overflow: 'hidden' }}>
-                            <div style={{ width: `${pct}%`, height: '100%', background: color, borderRadius: 3 }} />
-                          </div>
-                          <span style={{ fontSize: 12, fontWeight: 700, fontFamily: "'JetBrains Mono',monospace", color, minWidth: 32 }}>%{pct}</span>
                         </div>
                       </td>
                       <td style={{ padding: '12px 14px', textAlign: 'center', ...mono, fontWeight: 600, color: 'var(--accent-purple)' }}>

@@ -100,8 +100,9 @@ const VEHICLE_STATUS_TR = {
 };
 
 async function fetchReportLogs(req, { take, skip } = {}) {
-  const { startDate, endDate, plate } = req.query;
+  const { startDate, endDate, plate, status } = req.query;
   const where = { ...branchFilter(req) };
+  if (status && ['PARKED', 'EXITED', 'CANCELLED', 'EXITING', 'ENTRY_PENDING'].includes(status)) where.status = status;
   const range = {};
   if (startDate) range.gte = new Date(startDate);
   if (endDate) { const e = new Date(endDate); e.setDate(e.getDate() + 1); range.lt = e; } // bitiş günü dahil

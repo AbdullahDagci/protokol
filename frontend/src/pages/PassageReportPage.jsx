@@ -33,6 +33,8 @@ export default function PassageReportPage() {
   const [endDate, setEndDate] = useState(toInputDate(today));
   const [branchId, setBranchId] = useState('');
   const [plate, setPlate] = useState('');
+  const [status, setStatus] = useState('');
+  const statusRef = useRef(''); // fetchData'nın güncel durumu okuması için
   const [branches, setBranches] = useState([]);
 
   const [logs, setLogs] = useState([]);
@@ -54,6 +56,7 @@ export default function PassageReportPage() {
       const params = { startDate: s, endDate: e, limit: ps, offset: p * ps };
       if (b) params.branchId = b;
       if (pl && pl.trim()) params.plate = pl.trim();
+      if (statusRef.current) params.status = statusRef.current;
       const res = await api.getPassageReport(params);
       setLogs(res.logs || []);
       setTotal(res.total || 0);
@@ -96,6 +99,7 @@ export default function PassageReportPage() {
       const params = { startDate, endDate };
       if (branchId) params.branchId = branchId;
       if (plate && plate.trim()) params.plate = plate.trim();
+      if (statusRef.current) params.status = statusRef.current;
       await api.exportPassageReport(params);
     } catch (err) { notify.error(err.message); }
     finally { setExporting(false); }
@@ -156,6 +160,16 @@ export default function PassageReportPage() {
               onKeyDown={(e) => { if (e.key === 'Enter') runSearch(); }}
               placeholder="Plaka ara..."
               style={{ fontFamily: "'JetBrains Mono',monospace" }}
+            />
+          </div>
+          <div className="report-field" style={{ minWidth: 160 }}>
+            <label>Durum</label>
+            <SearchableSelect
+              value={status}
+              onChange={(v) => { statusRef.current = v; setStatus(v); setPage(0); fetchData(startDate, endDate, branchId, plate, 0, pageSize); }}
+              options={[{ value: '', label: 'Tüm Durumlar' }, ...Object.entries(STATUS_META).map(([value, m]) => ({ value, label: m.label }))]}
+              placeholder="Tüm Durumlar"
+              searchPlaceholder="Durum ara..."
             />
           </div>
           <button className="btn btn-primary" onClick={runSearch} disabled={loading}><Search size={16} /> Listele</button>

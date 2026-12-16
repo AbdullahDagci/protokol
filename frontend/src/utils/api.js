@@ -191,6 +191,7 @@ class ApiClient {
     if (params.startDate) q.set('startDate', params.startDate);
     if (params.endDate) q.set('endDate', params.endDate);
     if (params.plate) q.set('plate', params.plate);
+    if (params.status) q.set('status', params.status);
     q.set('_t', Date.now());
     const token = this.getToken();
     const res = await fetch(`${BASE_URL}/vehicles/report/export?${q.toString()}`, {
