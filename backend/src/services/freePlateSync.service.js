@@ -109,7 +109,7 @@ async function syncFromService(actor = {}) {
     }
   }
 
-  // Eski kayıtlar: servis numarası olmayan, Protokol şubesindeki aktif kayıtlar plakadan eşleştirilir.
+  // Eski kayıtlar: servis numarası, Grup ve Referansı olmayan (Şahıs özelliği eklenmeden önceki) Protokol şubesi kayıtları plakadan eşleştirilir.
   // Plakası serviste bulunan kayıt Kurum'a çevrilir, servis numarasıyla bağlanır ve bilgileri doldurulur.
   // Serviste bulunmayanlar (gerçek şahıs kayıtları) olduğu gibi kalır.
   let linked = 0;
@@ -117,7 +117,8 @@ async function syncFromService(actor = {}) {
   if (branch) {
     const byPlate = new Map(records.map((r) => [r.plateNumber, r]));
     const legacy = await prisma.freePlate.findMany({
-      where: { branchId: branch.id, isActive: true, externalId: null },
+      // Grup/Referans dolu kayıtlar bilerek girilmiş Şahıs kayıtlarıdır, asla Kurum'a çevrilmez.
+      where: { branchId: branch.id, isActive: true, externalId: null, ownerType: 'SAHIS', personGroup: null, reference: null },
       include: { branch: { select: { id: true, name: true } } },
     });
     const taken = new Set(rows.map((r) => r.externalId)); // aynı servis kaydına iki kayıt bağlanmasın
