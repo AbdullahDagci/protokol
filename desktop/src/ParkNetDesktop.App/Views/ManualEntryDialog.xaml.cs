@@ -275,6 +275,18 @@ public partial class ManualEntryDialog : Window
             if (!bdlg.Override) return; // reddet → giriş yapılmaz
         }
 
+        // İzinli plaka değilse (ve kara listede de değilse) operatör onayı iste — ANPR girişiyle aynı kural.
+        if (_mode == Mode.Entry && bl is null)
+        {
+            var info = await _db.GetPlateInfoAsync(_branchCtx.CurrentBranchId ?? "", plate);
+            if (!info.IsFreePlate)
+            {
+                var adlg = new EntryApprovalDialog(plate, 60) { Owner = this };
+                adlg.ShowDialog();
+                if (!adlg.Approved) return; // reddet → giriş yapılmaz
+            }
+        }
+
         // Giriş için custom tarih+saat
         DateTime? customEntry = null;
         if (_mode == Mode.Entry && EntryDate.SelectedDate.HasValue)

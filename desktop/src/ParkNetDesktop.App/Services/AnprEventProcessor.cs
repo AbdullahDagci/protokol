@@ -175,7 +175,18 @@ public class AnprEventProcessor
         if (existing is not null)
         {
             _log.LogInformation("[AnprProcessor] {p} zaten içeride, giriş atlandı", plate);
-            // Yine de bariyer açılabilir (operatör tekrar geçiriyor) — kara liste reddedildiyse açma
+            // Kayıt içeride görünse de fiilen dışarıda olabilir: izinli plaka değilse bariyer için operatör onayı iste.
+            if (blOverride && bl is null)
+            {
+                var exInfo = await _db.GetPlateInfoAsync(branchId, plate);
+                if (!exInfo.IsFreePlate && !await RequestEntryApprovalAsync(plate))
+                {
+                    _log.LogInformation("[AnprProcessor] {p} içeride görünüyor, izinli değil — operatör onaylamadı, bariyer açılmadı", plate);
+                    _notify.Info("Giriş reddedildi", $"{plate} — izinli plaka değil, operatör izin vermedi/süre doldu (bariyer açılmadı)");
+                    return;
+                }
+            }
+            // Kara liste reddedildiyse açma
             if (blOverride) await _cameras.OpenBarrierAsync(camera);
             return;
         }
